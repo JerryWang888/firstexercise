@@ -1,0 +1,1208 @@
+import { Store, browserStorage } from './application/store';
+import { marketSeries } from './data/market';
+import { adjustStock, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
+import { projectReport, startOfDay, startOfMonth, startOfYear, endOfDay, endOfMonth, endOfYear } from './domain/report-projector';
+import { yuanToFen } from './domain/money';
+import type { Category, LedgerEntry, Product, SellableWarehouse } from './domain/models';
+import {
+  activeAlerts,
+  alertCardHtml,
+  alertListRowHtml,
+  alertReason,
+  alertRulesHtml,
+  alertThresholdText,
+  alertTitle,
+  brandOf,
+  customerHtml,
+  detailHtml,
+  esc,
+  favHtml,
+  giftHtml,
+  kpiHtml,
+  ledgerHtml,
+  marketRowHtml,
+  nameOf,
+  navHtml,
+  policyHtml,
+  productById,
+  qtyText,
+  recordOptionHtml,
+  reportHtml,
+  shortDate,
+  shortTime,
+  signedMoney,
+  sideAlertHtml,
+  soHtml,
+  statusOf,
+  stockCardHtml,
+  stockOf,
+  stocktakeHtml,
+  summaryBar,
+  t,
+  tableRowHtml,
+  type StockStatus,
+  type ViewModel
+} from './ui/render';
+
+type View = 'stock' | 'alert' | 'market' | 'sales' | 'report' | 'customer' | 'gift' | 'ledgers' | 'stocktake';
+type RecType = 'in' | 'out' | 'move' | 'check';
+type Filter = 'all' | StockStatus;
+
+const DAY = 86_400_000;
+const WAREHOUSES: SellableWarehouse[] = ['store', 'warehouse', 'consignment'];
+
+function el<T extends HTMLElement>(selector: string): T {
+  const node = document.querySelector(selector);
+  if (!node) throw new Error(`Missing element: ${selector}`);
+  return node as T;
+}
+
+function input(selector: string): HTMLInputElement {
+  return el<HTMLInputElement>(selector);
+}
+
+function select(selector: string): HTMLSelectElement {
+  return el<HTMLSelectElement>(selector);
+}
+
+function intOf(node: HTMLInputElement): number {
+  const value = Number(node.value);
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+function errorKey(code: string): string {
+  const map: Record<string, string> = {
+    INVALID_QUANTITY: 'errorInvalidQuantity',
+    INVALID_PRICE: 'errorInvalidPrice',
+    INVALID_WAREHOUSE: 'errorInvalidWarehouse',
+    WAREHOUSE_NOT_SELLABLE: 'errorWarehouseNotSellable',
+    INSUFFICIENT_STOCK: 'errorInsufficient',
+    NO_DIFFERENCE: 'errorNoDifference',
+    ENTRY_NOT_FOUND: 'errorEntryNotFound',
+    CANNOT_REVERSE: 'errorCannotReverse',
+    ALREADY_REVERSED: 'errorAlreadyReversed'
+  };
+  return map[code] ?? '';
+}
+
+let corrupted = false;
+function createStore(): Store {
+  const storage = browserStorage();
+  try {
+    return new Store(storage, { now: () => Date.now() });
+  } catch {
+    corrupted = true;
+    storage?.removeItem('chuncang.state.v2');
+    return new Store(storage, { now: () => Date.now() });
+  }
+}
+
+const store = createStore();
+
+const ui = {
+  view: 'stock' as View,
+  filter: 'all' as Filter,
+  cat: 'all' as Category | 'all',
+  q: '',
+  sort: 'qty' as 'name' | 'wh' | 'qty' | 'cost' | 'ref' | 'pnl' | 'status',
+  sortDir: -1,
+  mode: 'table' as 'table' | 'cards',
+  nav: 'all',
+  alertState: 'todo' as 'todo' | 'done',
+  soState: 'all' as 'all' | 'pending' | 'shipped' | 'reversed',
+  repGranularity: 'day' as 'day' | 'month' | 'year',
+  selected: null as string | null,
+  compare: [] as string[],
+  chartRange: typeof window !== 'undefined' && window.matchMedia('(min-width:1200px)').matches ? 360 : 30,
+  chartTable: false,
+  recordType: 'in' as RecType,
+  priceContext: '',
+  p1Shown: false,
+  lastUndo: null as string | null
+};
+
+let cachedSeries: Record<string, number[]> | null = null;
+function series(): Record<string, number[]> {
+  cachedSeries ??= marketSeries(store.snapshot.products);
+  return cachedSeries;
+}
+
+function vm(): ViewModel {
+  const snapshot = store.snapshot;
+  return {
+    lang: snapshot.settings.lang,
+    products: snapshot.products,
+    inventory: store.inventory(),
+    entries: snapshot.entries,
+    alerts: store.alerts(),
+    acknowledged: snapshot.acknowledged,
+    demandBottles: snapshot.demandBottles,
+    watch: snapshot.settings.watch,
+    series: series(),
+    compare: ui.compare,
+    customers: snapshot.customers,
+    salesOrders: snapshot.salesOrders,
+    giftCards: snapshot.giftCards,
+    stocktakeTasks: snapshot.stocktakeTasks,
+    stocktakeLines: snapshot.stocktakeLines,
+    alertHandles: snapshot.alertHandles,
+    alertConfigs: snapshot.alertConfigs
+  };
+}
+
+function filtered(model: ViewModel): Product[] {
+  const query = ui.q.trim().toLowerCase();
+  return model.products.filter(product => {
+    const status = statusOf(model, product);
+    if (ui.filter !== 'all' && status !== ui.filter) return false;
+    if (ui.nav === 'todo' && status === 'ok') return false;
+    if (ui.nav === 'store' || ui.nav === 'warehouse' || ui.nav === 'consignment') {
+      if (stockOf(model, product.id).byWarehouse[ui.nav] <= 0) return false;
+    }
+    if (ui.nav === 'transit' && stockOf(model, product.id).inTransit <= 0) return false;
+    if (query) {
+      const haystack = [product.nameZh, product.nameEn, product.brandZh, product.brandEn, product.spec]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+/* ---------- 渲染 ---------- */
+function applyI18n(model: ViewModel): void {
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(node => {
+    const key = node.dataset.i18n;
+    if (key) node.textContent = t(model, key);
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-i18n-ph]').forEach(node => {
+    const key = node.dataset.i18nPh;
+    if (key) node.placeholder = t(model, key);
+  });
+  document.documentElement.lang = model.lang === 'zh' ? 'zh-CN' : 'en';
+  document.querySelectorAll<HTMLElement>('.lang button').forEach(button => {
+    button.classList.toggle('on', button.dataset.lang === model.lang);
+  });
+}
+
+function renderSummary(model: ViewModel): void {
+  const bar = el('#summaryBar');
+  const badge = el('#tabBadge');
+  const { count, level, p0 } = summaryBar(model);
+  bar.classList.toggle('p0', p0);
+  el('#summaryText').innerHTML = count
+    ? t(model, 'summary', { n: count, l: level })
+    : t(model, 'summaryNone');
+  el('#summaryGo').textContent = t(model, 'goHandle');
+  el('#sideAlertCount').textContent = String(count);
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
+function renderStock(model: ViewModel): void {
+  const rank: Record<StockStatus, number> = { low: 0, slow: 1, over: 2, ok: 3 };
+  const list = filtered(model)
+    .slice()
+    .sort(
+      (a, b) =>
+        rank[statusOf(model, a)] - rank[statusOf(model, b)] ||
+        stockOf(model, b.id).remainingCostFen - stockOf(model, a.id).remainingCostFen
+    );
+  el('#stockList').innerHTML = list.length
+    ? list.map(product => stockCardHtml(model, product)).join('')
+    : `<div class="empty"><b>${t(model, 'emptyStock')}</b></div>`;
+}
+
+function renderFilters(model: ViewModel): void {
+  const counts: Record<Filter, number> = { all: model.products.length, low: 0, over: 0, slow: 0, ok: 0 };
+  for (const product of model.products) counts[statusOf(model, product)] += 1;
+  const items: Array<[Filter, string]> = [
+    ['all', t(model, 'all')],
+    ['low', t(model, 'low')],
+    ['over', t(model, 'over')],
+    ['slow', t(model, 'slow')]
+  ];
+  el('#stockFilters').innerHTML = items
+    .map(([key, label]) => `<button class="chip ${ui.filter === key ? 'on' : ''}" data-filter="${key}">${label}<span class="c">${counts[key]}</span></button>`)
+    .join('');
+}
+
+function renderTable(model: ViewModel): void {
+  const list = filtered(model).slice();
+  const dir = ui.sortDir;
+  list.sort((a, b) => {
+    if (ui.sort === 'name') return nameOf(a, model.lang).localeCompare(nameOf(b, model.lang)) * dir;
+    let left = 0;
+    let right = 0;
+    if (ui.sort === 'qty') {
+      left = stockOf(model, a.id).totalBottles;
+      right = stockOf(model, b.id).totalBottles;
+    } else if (ui.sort === 'cost') {
+      left = stockOf(model, a.id).averageCostFen;
+      right = stockOf(model, b.id).averageCostFen;
+    } else if (ui.sort === 'ref') {
+      left = a.referencePriceFen;
+      right = b.referencePriceFen;
+    } else if (ui.sort === 'pnl') {
+      left = (a.referencePriceFen - stockOf(model, a.id).averageCostFen) * stockOf(model, a.id).totalBottles;
+      right = (b.referencePriceFen - stockOf(model, b.id).averageCostFen) * stockOf(model, b.id).totalBottles;
+    } else if (ui.sort === 'status') {
+      left = statusOf(model, a).charCodeAt(0);
+      right = statusOf(model, b).charCodeAt(0);
+    } else {
+      left = stockOf(model, a.id).totalBottles;
+      right = stockOf(model, b.id).totalBottles;
+    }
+    return (left - right) * dir;
+  });
+  el('#tableBody').innerHTML = list.map(product => tableRowHtml(model, product, ui.selected === product.id)).join('');
+  el('#tableCount').textContent = `${list.length} ${model.lang === 'zh' ? '条' : 'items'}`;
+  el('#cmpCount').textContent = String(ui.compare.length);
+}
+
+function renderAlerts(model: ViewModel): void {
+  // todo → open；done → handled + ignored
+  const list = model.alerts.filter(a =>
+    ui.alertState === 'todo' ? a.status === 'open' : a.status !== 'open'
+  );
+  const groups = (['P0', 'P1', 'P2'] as const)
+    .map(level => {
+      const items = list.filter(alert => alert.level === level);
+      if (!items.length) return '';
+      return `<div class="alert-group">
+        <div class="group-t">${level} · ${items.length}</div>
+        ${items.map(alert => alertListRowHtml(model, alert)).join('')}
+      </div>`;
+    })
+    .join('');
+  el('#alertBody').innerHTML = groups || `<div class="empty"><b>${t(model, 'emptyAlert')}</b></div>`;
+  el('#alertSub').textContent = t(model, 'alertSub');
+}
+
+function renderAlertRules(model: ViewModel): void {
+  const container = el('#rulesBody');
+  if (!container) return;
+  container.innerHTML = alertRulesHtml(model);
+}
+
+function renderMarket(model: ViewModel): void {
+  const query = ui.q.trim().toLowerCase();
+  const list = model.products
+    .filter(product => {
+      if (ui.cat !== 'all' && product.category !== ui.cat) return false;
+      if (!query) return true;
+      const haystack = [product.nameZh, product.nameEn, product.brandZh, product.brandEn].join(' ').toLowerCase();
+      return haystack.includes(query);
+    })
+    .sort((a, b) => b.referencePriceFen - a.referencePriceFen);
+  const chips: Array<[Category | 'all', string]> = [
+    ['all', t(model, 'catAll')],
+    ['baijiu', t(model, 'catBaijiu')],
+    ['wine', t(model, 'catWine')],
+    ['whisky', t(model, 'catWhisky')],
+    ['beer', t(model, 'catBeer')]
+  ];
+  el('#mktFilters').innerHTML = chips
+    .map(([key, label]) => `<button class="chip ${ui.cat === key ? 'on' : ''}" data-cat="${key}">${label}</button>`)
+    .join('');
+  el('#mktList').innerHTML = list.length
+    ? list.map(product => marketRowHtml(model, product)).join('')
+    : `<div class="empty"><b>${t(model, 'searchEmpty')}</b></div>`;
+}
+
+function renderSide(model: ViewModel): void {
+  const open = activeAlerts(model).slice(0, 4);
+  el('#sideAlerts').innerHTML = open.length
+    ? open.map(alert => sideAlertHtml(model, alert)).join('')
+    : `<div style="font-size:11px;color:var(--dim);padding:6px">${t(model, 'emptyAlert')}</div>`;
+  el('#policyList').innerHTML = policyHtml(model);
+  el('#sideNav').innerHTML = navHtml(model, ui.nav);
+  el('#sideFav').innerHTML = model.watch.length
+    ? favHtml(model)
+    : `<div style="font-size:11px;color:var(--dim);padding:6px">${t(model, 'emptyFav')}</div>`;
+}
+
+function renderPanel(): void {
+  let model = vm();
+  if (!ui.selected) {
+    const first = filtered(model)[0] ?? model.products[0];
+    ui.selected = first ? first.id : null;
+  }
+  const product = ui.selected ? productById(model, ui.selected) : undefined;
+  if (!product) return;
+  el('#panelBody').innerHTML = detailHtml(model, product, false, ui.chartRange, ui.chartTable);
+  bindDetail(el('#panelBody'), product, false);
+}
+
+function applyMode(): void {
+  const wide = window.matchMedia('(min-width:1200px)').matches;
+  const tableWrap = el('#tableWrap');
+  const list = el('#stockList');
+  if (wide && ui.mode === 'cards') {
+    tableWrap.classList.add('cards-mode');
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = 'repeat(3,1fr)';
+    list.style.padding = '12px 24px 40px';
+    list.style.gap = '12px';
+  } else {
+    tableWrap.classList.remove('cards-mode');
+    list.removeAttribute('style');
+  }
+  document.querySelectorAll<HTMLElement>('#viewMode button').forEach(button => {
+    button.classList.toggle('on', button.dataset.mode === ui.mode);
+  });
+}
+
+function renderAll(): void {
+  const model = vm();
+  applyI18n(model);
+  fillRecord(model);
+  renderSummary(model);
+  el('#kpis').innerHTML = kpiHtml(model);
+  renderFilters(model);
+  renderStock(model);
+  renderTable(model);
+  renderAlerts(model);
+  renderAlertRules(model);
+  renderMarket(model);
+  renderSales(model);
+  renderReport(model);
+  renderCustomers(model);
+  renderGifts(model);
+  renderLedgers(model);
+  renderStocktake(model);
+  renderSide(model);
+  renderPanel();
+  applyMode();
+  syncRecord(false);
+}
+
+function renderSales(model: ViewModel): void {
+  el('#soList').innerHTML = soHtml(model, ui.soState);
+  document.querySelectorAll<HTMLElement>('#soSeg button').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.sostate === ui.soState);
+  });
+  document.querySelectorAll<HTMLElement>('#soList [data-so-act]').forEach(btn => {
+    btn.onclick = () => handleSoAction(btn.dataset.soAct!, btn.dataset.so!);
+  });
+}
+
+function renderReport(model: ViewModel): void {
+  const now = Date.now();
+  let rows: import('./domain/report-projector').ReportRow[] = [];
+  const { from, to } =
+    ui.repGranularity === 'day' ? { from: startOfDay(now), to: endOfDay(now) }
+    : ui.repGranularity === 'month' ? { from: startOfMonth(now), to: endOfMonth(now) }
+    : { from: startOfYear(now), to: endOfYear(now) };
+  rows = projectReport(model.entries, ui.repGranularity, now, { from, to });
+  // fallback：日期范围筛选后为空 → 拉全部流水（避免用户看到空白）
+  if (rows.length === 0) {
+    rows = projectReport(model.entries, ui.repGranularity, now);
+  }
+  el('#reportBody').innerHTML = reportHtml(model, rows);
+  document.querySelectorAll<HTMLElement>('#repSeg button').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.rep === ui.repGranularity);
+  });
+}
+
+function renderCustomers(model: ViewModel): void {
+  el('#customerList').innerHTML = customerHtml(model);
+  document.querySelectorAll<HTMLElement>('#customerList [data-cu-act]').forEach(btn => {
+    btn.onclick = () => handleCuAction(btn.dataset.cuAct!, btn.dataset.cu!);
+  });
+}
+
+function renderGifts(model: ViewModel): void {
+  el('#giftList').innerHTML = giftHtml(model);
+}
+
+function renderLedgers(model: ViewModel): void {
+  el('#ledgerBody').innerHTML = ledgerHtml(model);
+  document.querySelectorAll<HTMLElement>('#ledgerBody .ledger-rev').forEach(btn => {
+    btn.onclick = () => handleReverse(btn.dataset.entry!);
+  });
+}
+
+function renderStocktake(model: ViewModel): void {
+  el('#stocktakeBody').innerHTML = stocktakeHtml(model);
+  // 编辑实盘数量
+  document.querySelectorAll<HTMLInputElement>('#stocktakeBody .st-physical').forEach(inp => {
+    inp.addEventListener('change', () => {
+      store.updateStocktakeLine(inp.dataset.line!, Number(inp.value) || 0);
+    });
+  });
+  document.querySelectorAll<HTMLInputElement>('#stocktakeBody .st-note').forEach(inp => {
+    inp.addEventListener('change', () => {
+      store.updateStocktakeLine(inp.dataset.line!, 0, inp.value);
+    });
+  });
+  // 提交盘点
+  document.querySelectorAll<HTMLElement>('#stocktakeBody [data-st-submit]').forEach(btn => {
+    btn.onclick = () => {
+      try {
+        const entries = store.submitStocktakeTask(btn.dataset.stSubmit!);
+        showToast(`已提交盘点，生成 ${entries.length} 条差异流水`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    };
+  });
+}
+
+/* ---------- 记一笔 ---------- */
+function fillRecord(model: ViewModel): void {
+  const spirit = select('#recSpirit');
+  const keepSpirit = spirit.value;
+  spirit.innerHTML = recordOptionHtml(model);
+  if (keepSpirit && model.products.some(product => product.id === keepSpirit)) {
+    spirit.value = keepSpirit;
+  } else if (model.products[0]) {
+    spirit.value = model.products[0].id;
+  }
+
+  const options = WAREHOUSES
+    .map(id => `<option value="${id}">${t(model, id === 'store' ? 'whStore' : id === 'warehouse' ? 'whWarehouse' : 'whConsign')}</option>`)
+    .join('');
+  const from = select('#recWh');
+  const keepFrom = from.value || 'store';
+  from.innerHTML = options;
+  from.value = keepFrom;
+
+  const to = select('#recTo');
+  const keepTo = to.value || 'warehouse';
+  to.innerHTML = options;
+  to.value = keepTo;
+}
+
+function recordProduct(model: ViewModel): Product | undefined {
+  return productById(model, select('#recSpirit').value) ?? model.products[0];
+}
+
+function recordQuantity(product: Product): number {
+  return intOf(input('#recCase')) * product.bottlesPerCase + intOf(input('#recBottle'));
+}
+
+function syncRecord(forcePrice: boolean): void {
+  const model = vm();
+  const product = recordProduct(model);
+  if (!product) return;
+  const stock = stockOf(model, product.id);
+
+  el('#recordStockHint').textContent = qtyText(model, stock.totalBottles, product);
+  document.querySelectorAll<HTMLElement>('#recType button').forEach(button => {
+    button.classList.toggle('on', button.dataset.rt === ui.recordType);
+  });
+  el('#recToWrap').hidden = ui.recordType !== 'move';
+  el('#recPriceWrap').hidden = ui.recordType === 'move' || ui.recordType === 'check';
+  el('#recNoteWrap').hidden = ui.recordType === 'check';
+  el('#priceLabel').textContent = ui.recordType === 'out' ? t(model, 'fPrice') : t(model, 'fCost');
+  el('#recSubmit').textContent =
+    ui.recordType === 'in'
+      ? t(model, 'confirmIn')
+      : ui.recordType === 'out'
+        ? t(model, 'confirmOut')
+        : ui.recordType === 'move'
+          ? t(model, 'confirmMove')
+          : t(model, 'confirmCheck');
+
+  const context = `${ui.recordType}:${product.id}`;
+  if (forcePrice || context !== ui.priceContext) {
+    ui.priceContext = context;
+    const fallback = ui.recordType === 'out' ? product.referencePriceFen : stock.averageCostFen || product.referencePriceFen;
+    input('#recPrice').value = (fallback / 100).toFixed(2);
+  }
+
+  const quantity = recordQuantity(product);
+  const priceFen = yuanToFen(input('#recPrice').value) ?? 0;
+  const sum = el('#recSum');
+  if (ui.recordType === 'in') {
+    sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)} → ${qtyText(model, stock.totalBottles + quantity, product)}</b>`;
+  } else if (ui.recordType === 'out') {
+    const profit = (priceFen - stock.averageCostFen) * quantity;
+    sum.innerHTML = `<span>${t(model, 'profit')}</span><b class="${profit >= 0 ? 'up' : 'down'}">${signedMoney(profit)}</b>`;
+  } else if (ui.recordType === 'move') {
+    sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)}</b>`;
+  } else {
+    const delta = quantity - stock.byWarehouse[select('#recWh').value as SellableWarehouse];
+    sum.innerHTML = `<span>${t(model, 'diff')}</span><b>${delta >= 0 ? '+' : '−'}${qtyText(model, Math.abs(delta), product)}</b>`;
+  }
+}
+
+function openRecord(spiritId?: string): void {
+  const model = vm();
+  ui.recordType = 'in';
+  fillRecord(model);
+  if (spiritId && model.products.some(product => product.id === spiritId)) {
+    select('#recSpirit').value = spiritId;
+  }
+  input('#recCase').value = '1';
+  input('#recBottle').value = '0';
+  input('#recNote').value = '';
+  closeAll();
+  ui.priceContext = '';
+  syncRecord(true);
+  window.setTimeout(() => openSheet('recordSheet'), 20);
+}
+
+function submitRecord(): void {
+  const model = vm();
+  const product = recordProduct(model);
+  if (!product) return;
+  const warehouse = select('#recWh').value as SellableWarehouse;
+  const to = select('#recTo').value as SellableWarehouse;
+  const cases = intOf(input('#recCase'));
+  const bottles = intOf(input('#recBottle'));
+  const quantity = recordQuantity(product);
+  const note = input('#recNote').value.trim();
+
+  if (ui.recordType !== 'check' && quantity <= 0) {
+    showToast(t(model, 'errorInvalidQuantity'));
+    return;
+  }
+  if (ui.recordType === 'move' && warehouse === to) {
+    showToast(t(model, 'errorInvalidWarehouse'));
+    return;
+  }
+
+  let priceFen = 0;
+  if (ui.recordType === 'in' || ui.recordType === 'out') {
+    const parsed = yuanToFen(input('#recPrice').value);
+    if (parsed === null) {
+      showToast(t(model, 'errorInvalidPrice'));
+      return;
+    }
+    priceFen = parsed;
+  }
+
+  const ctx = { now: Date.now(), nextId: () => store.nextId() };
+  const inventory = store.inventory();
+  const base = { warehouse, cases, bottles, ...(note ? { note } : {}) };
+
+  let result;
+  if (ui.recordType === 'in') {
+    result = receiveStock(inventory, product, { ...base, unitCostFen: priceFen }, ctx);
+  } else if (ui.recordType === 'out') {
+    result = issueStock(inventory, product, { ...base, unitPriceFen: priceFen }, ctx);
+  } else if (ui.recordType === 'move') {
+    result = transferStock(inventory, product, { from: warehouse, to, cases, bottles, ...(note ? { note } : {}) }, ctx);
+  } else {
+    result = adjustStock(inventory, product, {
+      warehouse,
+      kind: 'stocktake',
+      physicalBottles: quantity,
+      ...(note ? { note } : {})
+    }, ctx);
+  }
+
+  if (!result.ok) {
+    const key = errorKey(result.error.code);
+    showToast(key ? t(model, key) : result.error.message);
+    return;
+  }
+
+  const entries = result.value;
+  closeAll();
+  store.commit(entries);
+  const fresh = vm();
+  let message = '';
+  if (ui.recordType === 'in') {
+    message = `${t(fresh, 'flowIn')} ${qtyText(fresh, quantity, product)} · ${t(fresh, 'stockAfter')} ${qtyText(fresh, stockOf(fresh, product.id).totalBottles, product)}`;
+  } else if (ui.recordType === 'out') {
+    const profit = entries[0]?.grossProfitFen ?? 0;
+    message = `${t(fresh, 'flowOut')} ${qtyText(fresh, quantity, product)} · ${t(fresh, 'profit')} ${signedMoney(profit)}`;
+  } else if (ui.recordType === 'move') {
+    message = `${t(fresh, 'flowMoveOut')} ${qtyText(fresh, quantity, product)} · ${warehouseNameOf(fresh, warehouse)} → ${warehouseNameOf(fresh, to)}`;
+  } else {
+    const delta = entries[0]?.bottlesDelta ?? 0;
+    message = `${t(fresh, 'flowCheck')} · ${t(fresh, 'diff')} ${delta >= 0 ? '+' : '−'}${qtyText(fresh, Math.abs(delta), product)}`;
+  }
+  showToast(message, entries[0]?.id);
+}
+
+function warehouseNameOf(model: ViewModel, id: SellableWarehouse): string {
+  return t(model, id === 'store' ? 'whStore' : id === 'warehouse' ? 'whWarehouse' : 'whConsign');
+}
+
+/* ---------- Toast / 撤销 ---------- */
+let toastTimer: number | undefined;
+let undoInterval: number | undefined;
+
+function clearToastTimers(): void {
+  if (toastTimer !== undefined) window.clearTimeout(toastTimer);
+  if (undoInterval !== undefined) window.clearInterval(undoInterval);
+  toastTimer = undefined;
+  undoInterval = undefined;
+}
+
+function showToast(message: string, undoEntryId?: string): void {
+  const model = vm();
+  const toast = el('#toast');
+  clearToastTimers();
+  toast.innerHTML = '';
+  toast.append(document.createTextNode(message));
+  ui.lastUndo = undoEntryId ?? null;
+
+  if (undoEntryId) {
+    const deadline = Date.now() + 60_000;
+    const button = document.createElement('button');
+    button.id = 'undoBtn';
+    button.innerHTML = `${t(model, 'undo')} <span id="undoSec">60</span>s`;
+    button.addEventListener('click', () => undo(undoEntryId));
+    toast.append(button);
+    undoInterval = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const seconds = document.querySelector('#undoSec');
+      if (seconds) seconds.textContent = String(left);
+      if (left <= 0) {
+        clearToastTimers();
+        ui.lastUndo = null;
+        toast.classList.remove('on');
+      }
+    }, 1000);
+  } else {
+    toastTimer = window.setTimeout(() => toast.classList.remove('on'), 2600);
+  }
+  toast.classList.add('on');
+}
+
+function undo(entryId: string): void {
+  const model = vm();
+  try {
+    store.reverse(entryId);
+    clearToastTimers();
+    ui.lastUndo = null;
+    showToast(t(vm(), 'undoDone'));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    const key = errorKey(code);
+    showToast(key ? t(model, key) : t(model, 'errorCannotReverse'));
+  }
+}
+
+/* ---------- 浮层 ---------- */
+function openSheet(id: string): void {
+  el('#backdrop').classList.add('on');
+  el(`#${id}`).classList.add('on');
+}
+
+function closeAll(): void {
+  el('#backdrop').classList.remove('on');
+  document.querySelectorAll<HTMLElement>('.sheet').forEach(sheet => sheet.classList.remove('on'));
+  el('#p1pop').classList.remove('on');
+}
+
+function closeModal(): void {
+  el('#alertModal').classList.remove('on');
+  el('#backdrop').classList.remove('on');
+  window.setTimeout(maybeShowP1, 500);
+}
+
+function openDetail(id: string): void {
+  ui.selected = id;
+  renderPanel();
+  const model = vm();
+  const product = productById(model, id);
+  if (!product) return;
+  el('#detailBody').innerHTML = detailHtml(model, product, true, ui.chartRange, ui.chartTable);
+  bindDetail(el('#detailBody'), product, true);
+  openSheet('detailSheet');
+}
+
+function refreshDetail(product: Product, mobile: boolean): void {
+  const model = vm();
+  const html = detailHtml(model, product, mobile, ui.chartRange, ui.chartTable);
+  if (mobile) {
+    el('#detailBody').innerHTML = html;
+    bindDetail(el('#detailBody'), product, true);
+  } else {
+    el('#panelBody').innerHTML = html;
+    bindDetail(el('#panelBody'), product, false);
+  }
+}
+
+function bindDetail(root: HTMLElement, product: Product, mobile: boolean): void {
+  root.querySelectorAll<HTMLElement>('[data-range]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      ui.chartRange = Number(button.dataset.range ?? 30);
+      refreshDetail(product, mobile);
+    });
+  });
+  root.querySelectorAll<HTMLElement>('[data-chartmode]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      ui.chartTable = !ui.chartTable;
+      refreshDetail(product, mobile);
+    });
+  });
+  root.querySelector<HTMLElement>('[data-fav-toggle]')?.addEventListener('click', event => {
+    event.stopPropagation();
+    store.toggleWatch(product.id);
+    refreshDetail(product, mobile);
+  });
+}
+
+/* ---------- P0 / P1 ---------- */
+function renderP0(alert: ReturnType<typeof store.alerts>[number]): void {
+  const model = vm();
+  const product = productById(model, alert.spiritId);
+  el('#p0Badge').textContent = t(model, 'p0Badge');
+  el('#p0Type').textContent = t(model, 'p0StockType');
+  el('#p0Title').textContent = alertTitle(model, alert);
+  el('#p0Reason').textContent = alertReason(model, alert);
+  const rows: Array<[string, string]> = [
+    [t(model, 'scopeLabel'), `${product ? nameOf(product, model.lang) : alert.spiritId} · ${t(model, 'alertScope')}`],
+    [t(model, 'thresholdLabel'), alertThresholdText(model, alert)],
+    [t(model, 'source'), t(model, 'source')],
+    [t(model, 'updated'), `${shortDate(model, alert.createdAt)} ${shortTime(model, alert.createdAt)}`]
+  ];
+  el('#p0Grid').innerHTML = rows
+    .map(([key, value]) => `<div><label>${esc(key)}</label><span>${esc(value)}</span></div>`)
+    .join('');
+  el('#p0Detail').onclick = () => {
+    closeModal();
+    if (product) openDetail(product.id);
+  };
+  el('#backdrop').classList.add('on');
+  el('#alertModal').classList.add('on');
+}
+
+function maybeShowP0(): void {
+  const now = Date.now();
+  const alert = store
+    .alerts()
+    .find(item => item.level === 'P0' && now - (store.p0Seen[item.key] ?? 0) > DAY);
+  if (!alert) return;
+  store.markP0Seen(alert.key);
+  renderP0(alert);
+}
+
+function renderP1(alert: ReturnType<typeof store.alerts>[number]): void {
+  const model = vm();
+  el('#p1Type').textContent = t(model, 'p0StockType');
+  el('#p1Time').textContent = shortTime(model, alert.createdAt);
+  el('#p1Title').textContent = alertTitle(model, alert);
+  el('#p1Reason').textContent = alertReason(model, alert);
+  el('#p1View').onclick = () => {
+    el('#p1pop').classList.remove('on');
+    openDetail(alert.spiritId);
+  };
+  el('#p1Later').onclick = () => {
+    el('#p1pop').classList.remove('on');
+    showToast(t(model, 'laterState'));
+  };
+  el('#p1Mute').onclick = () => {
+    el('#p1pop').classList.remove('on');
+    store.acknowledge(alert.key);
+    showToast(t(vm(), 'muteState'));
+  };
+  el('#p1pop').classList.add('on');
+}
+
+function maybeShowP1(): void {
+  if (ui.p1Shown || el('#alertModal').classList.contains('on')) return;
+  if (document.querySelector('.sheet.on')) return;
+  const model = vm();
+  const alert = activeAlerts(model).find(item => item.level === 'P1');
+  if (!alert) return;
+  ui.p1Shown = true;
+  renderP1(alert);
+}
+
+/* ---------- 视图 ---------- */
+function setView(view: View): void {
+  ui.view = view;
+  document.querySelectorAll<HTMLElement>('.view').forEach(section => {
+    section.hidden = section.id !== `view-${view}`;
+  });
+  document.querySelectorAll<HTMLElement>('.tab').forEach(tab => {
+    tab.classList.toggle('on', tab.dataset.view === view);
+  });
+  if (view !== 'stock') closeAll();
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- 事件 ---------- */
+function bind(): void {
+  document.querySelectorAll<HTMLElement>('.tab').forEach(tab => {
+    tab.addEventListener('click', () => setView((tab.dataset.view ?? 'stock') as View));
+  });
+  el('#summaryBar').addEventListener('click', () => setView('alert'));
+  el('#fabRecord').addEventListener('click', () => openRecord());
+  el('#deskRecordBtn').addEventListener('click', () => openRecord());
+  el('#recordSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
+  el('#detailSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
+  el('#backdrop').addEventListener('click', () => {
+    if (el('#alertModal').classList.contains('on')) return;
+    closeAll();
+  });
+  document.querySelectorAll<HTMLElement>('[data-close-modal]').forEach(button => {
+    button.addEventListener('click', closeModal);
+  });
+  el('#refreshBtn').addEventListener('click', () => {
+    renderAll();
+    showToast(t(vm(), 'refreshed'));
+  });
+
+  el('#stockFilters').addEventListener('click', event => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-filter]');
+    if (!target) return;
+    ui.filter = (target.dataset.filter ?? 'all') as Filter;
+    ui.nav = 'all';
+    renderAll();
+  });
+  el('#stockList').addEventListener('click', event => {
+    const card = (event.target as HTMLElement).closest<HTMLElement>('[data-sp]');
+    if (card?.dataset.sp) openDetail(card.dataset.sp);
+  });
+  el('#tableBody').addEventListener('click', event => {
+    const checkbox = (event.target as HTMLElement).closest<HTMLInputElement>('[data-cmp]');
+    if (checkbox) {
+      event.stopPropagation();
+      const id = checkbox.dataset.cmp;
+      if (!id) return;
+      if (checkbox.checked) {
+        if (ui.compare.length >= 6) {
+          checkbox.checked = false;
+          showToast(vm().lang === 'zh' ? '最多对比 6 款' : 'Up to 6 spirits');
+          return;
+        }
+        ui.compare = [...ui.compare, id];
+      } else {
+        ui.compare = ui.compare.filter(item => item !== id);
+      }
+      renderTable(vm());
+      renderPanel();
+      return;
+    }
+    const row = (event.target as HTMLElement).closest<HTMLElement>('tr[data-sp]');
+    if (row?.dataset.sp) {
+      ui.selected = row.dataset.sp;
+      renderTable(vm());
+      renderPanel();
+    }
+  });
+  document.querySelectorAll<HTMLElement>('thead th[data-sort]').forEach(header => {
+    header.addEventListener('click', () => {
+      const key = header.dataset.sort;
+      if (!key) return;
+      if (ui.sort === key) ui.sortDir *= -1;
+      else {
+        ui.sort = key as typeof ui.sort;
+        ui.sortDir = key === 'name' ? 1 : -1;
+      }
+      renderTable(vm());
+    });
+  });
+  input('#chkAll').addEventListener('change', event => {
+    const checked = (event.target as HTMLInputElement).checked;
+    const model = vm();
+    ui.compare = checked ? filtered(model).slice(0, 6).map(product => product.id) : [];
+    renderTable(model);
+    renderPanel();
+  });
+  el('#viewMode').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-mode]');
+    if (!button) return;
+    ui.mode = (button.dataset.mode ?? 'table') as 'table' | 'cards';
+    applyMode();
+  });
+  el('#compareBtn').addEventListener('click', () => {
+    const model = vm();
+    if (ui.compare.length < 2) {
+      showToast(model.lang === 'zh' ? '至少选择 2 款酒' : 'Select at least 2');
+      return;
+    }
+    renderPanel();
+    showToast(`${t(model, 'compareTitle')} · ${ui.compare.length}`);
+  });
+
+  el('#alertSeg').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-astate]');
+    if (!button) return;
+    ui.alertState = (button.dataset.astate ?? 'todo') as 'todo' | 'done';
+    document.querySelectorAll<HTMLElement>('#alertSeg button').forEach(item => {
+      item.classList.toggle('on', item === button);
+    });
+    renderAlerts(vm());
+  });
+
+  // ===== 规则配置面板切换 =====
+  let rulesOpen = false;
+  el('#toggleRulesBtn')?.addEventListener('click', () => {
+    rulesOpen = !rulesOpen;
+    const body = el('#rulesBody');
+    if (body) body.hidden = !rulesOpen;
+  });
+  // 规则配置 change → 写 store.setAlertConfig
+  el('#rulesBody')?.addEventListener('change', event => {
+    const node = (event.target as HTMLElement).closest<HTMLElement>('[data-rule]');
+    if (!node) return;
+    const key = node.dataset.rule!;
+    const act = node.dataset.ruleAct!;
+    const storeId = 'global' as const;
+    if (act === 'enabled') {
+      const checkbox = node as HTMLInputElement;
+      store.setAlertConfig({ storeId, ruleKey: key, enabled: checkbox.checked });
+      showToast(`规则 ${key} ${checkbox.checked ? '启用' : '禁用'}`);
+    } else if (act === 'threshold') {
+      const input = node as HTMLInputElement;
+      const field = node.dataset.ruleField;
+      const raw = parseFloat(input.value);
+      if (Number.isNaN(raw)) return;
+      const thresholdValue = field === 'ratio' ? raw : Math.round(raw);
+      store.setAlertConfig({ storeId, ruleKey: key, thresholdValue });
+      showToast(`规则 ${key} 阈值已更新`);
+    } else if (act === 'level') {
+      const sel = node as HTMLSelectElement;
+      store.setAlertConfig({ storeId, ruleKey: key, defaultLevel: sel.value as 'P0' | 'P1' | 'P2' });
+      showToast(`规则 ${key} 级别已更新`);
+    }
+    renderAlerts(vm());
+    renderAlertRules(vm());
+  });
+
+  el('#alertBody').addEventListener('click', event => {
+    const model = vm();
+    const action = (event.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (action) {
+      const key = action.dataset.id;
+      const alert = model.alerts.find(item => item.key === key);
+      if (!alert) return;
+      if (action.dataset.act === 'view') {
+        openDetail(alert.spiritId);
+      } else if (action.dataset.act === 'later') {
+        showToast(t(model, 'laterState'));
+      } else if (action.dataset.act === 'mute') {
+        store.acknowledge(alert.key);
+        showToast(t(vm(), 'muteState'));
+      }
+      return;
+    }
+    const card = (event.target as HTMLElement).closest<HTMLElement>('[data-alert]');
+    if (card?.dataset.alert) {
+      const alert = model.alerts.find(item => item.key === card.dataset.alert);
+      if (alert) openDetail(alert.spiritId);
+    }
+  });
+
+  el('#mktList').addEventListener('click', event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-mkt]');
+    if (row?.dataset.mkt) openDetail(row.dataset.mkt);
+  });
+  el('#mktFilters').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-cat]');
+    if (!button) return;
+    ui.cat = (button.dataset.cat ?? 'all') as Category | 'all';
+    renderMarket(vm());
+  });
+
+  document.querySelectorAll<HTMLElement>('.lang button').forEach(button => {
+    button.addEventListener('click', () => {
+      const lang = button.dataset.lang;
+      if (lang === 'zh' || lang === 'en') store.setLang(lang);
+    });
+  });
+
+  ['topSearch', 'mktSearch'].forEach(id => {
+    input(`#${id}`).addEventListener('input', event => {
+      ui.q = (event.target as HTMLInputElement).value;
+      input('#topSearch').value = ui.q;
+      input('#mktSearch').value = ui.q;
+      const model = vm();
+      renderStock(model);
+      renderTable(model);
+      renderMarket(model);
+    });
+  });
+
+  // ===== 新功能事件绑定 =====
+  el('#soSeg').addEventListener('click', event => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-sostate]');
+    if (btn) {
+      ui.soState = (btn.dataset.sostate ?? 'all') as typeof ui.soState;
+      renderSales(vm());
+    }
+  });
+  el('#repSeg').addEventListener('click', event => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-rep]');
+    if (btn) {
+      ui.repGranularity = (btn.dataset.rep ?? 'day') as typeof ui.repGranularity;
+      renderReport(vm());
+    }
+  });
+  el('#newSoBtn').addEventListener('click', () => {
+    // 快速创建一张待发货销售单，选第一个商品 + 客户
+    const model = vm();
+    const product = model.products[0];
+    const cu = model.customers[0];
+    if (!product) return showToast('NO_PRODUCT');
+    if (!cu) return showToast('NO_CUSTOMER');
+    store.addSalesOrder({
+      customerId: cu.id,
+      spiritId: product.id,
+      warehouse: 'store',
+      averageCostFenAtOrder: model.inventory.spirits[product.id]?.averageCostFen ?? product.referencePriceFen,
+      cases: 1,
+      bottles: 0,
+      unitPriceFen: product.referencePriceFen
+    });
+    showToast(t(vm(), 'soCreate') + ' ✓');
+  });
+  el('#newCuBtn').addEventListener('click', () => {
+    store.addCustomer({ nameZh: '新客户', nameEn: 'New Customer', phone: '', note: '' });
+    showToast('OK');
+  });
+
+  el('#recType').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-rt]');
+    if (!button) return;
+    ui.recordType = (button.dataset.rt ?? 'in') as RecType;
+    syncRecord(false);
+  });
+  ['recSpirit', 'recWh', 'recTo', 'recCase', 'recBottle', 'recPrice'].forEach(id => {
+    input(`#${id}`).addEventListener('input', () => syncRecord(false));
+    input(`#${id}`).addEventListener('change', () => syncRecord(false));
+  });
+  el('#recSubmit').addEventListener('click', submitRecord);
+
+  el('#sideAlerts').addEventListener('click', () => setView('alert'));
+  el('#sideNav').addEventListener('click', event => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>('[data-nav]');
+    if (!item) return;
+    ui.nav = item.dataset.nav ?? 'all';
+    ui.filter = 'all';
+    setView('stock');
+    renderAll();
+  });
+  el('#sideFav').addEventListener('click', event => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>('[data-fav]');
+    if (item?.dataset.fav) openDetail(item.dataset.fav);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (el('#alertModal').classList.contains('on')) return;
+    closeAll();
+  });
+
+  el('#deskTools').addEventListener('click', event => {
+    const target = event.target as HTMLElement;
+    const model = vm();
+    if (target.id === 'helpBtn') {
+      showToast(t(model, 'thBasis'));
+    } else if (target.dataset.i18n === 'importBtn') {
+      showToast(t(model, 'importTip'));
+    } else if (target.dataset.i18n === 'exportBtn') {
+      showToast(t(model, 'exportDone'));
+    }
+  });
+
+  window.addEventListener('resize', applyMode);
+
+  // ===== 盘点任务 =====
+  if (el('#newStBtn')) {
+    el('#newStBtn').addEventListener('click', () => {
+      const warehouse = (select('#stWarehouseSel') as HTMLSelectElement | null)?.value as SellableWarehouse | undefined;
+      const cat = (select('#stCatSel') as HTMLSelectElement | null)?.value || undefined;
+      const brand = (el('#stBrandInput') as HTMLInputElement | null)?.value.trim() || undefined;
+      if (!warehouse) return showToast('选仓库');
+      const { lines } = store.startStocktakeTask(warehouse, {
+        filterCategory: (cat || undefined) as Product['category'] | undefined,
+        filterBrand: brand
+      });
+      showToast(`已创建盘点单，${lines.length} 行`);
+    });
+  }
+
+  // ===== 预警处理/忽略 =====
+  document.addEventListener('click', event => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-alert-act]');
+    if (!btn) return;
+    const act = btn.dataset.alertAct!;
+    const key = btn.dataset.alert!;
+    if (act === 'handle') store.handleAlert(key, 'handled', '已处理', 'user');
+    else if (act === 'ignore') store.handleAlert(key, 'ignored', '忽略', 'user');
+  });
+}
+
+/* ---------- 红冲/反结账 ---------- */
+
+function handleReverse(entryId: string): void {
+  const model = vm();
+  if (!confirm(t(model, 'revConfirm'))) return;
+  try {
+    store.reverse(entryId);
+    showToast(t(model, 'undoDone'));
+  } catch {
+    showToast(t(model, 'errorCannotReverse'));
+  }
+}
+
+function handleSoAction(action: string, orderId: string): void {
+  const model = vm();
+  const order = model.salesOrders.find(o => o.id === orderId);
+  if (!order) return;
+  const product = productById(model, order.spiritId);
+  if (!product) return;
+  const ctx = { now: Date.now(), nextId: () => store.nextId() };
+
+  if (action === 'ship') {
+    // 生成一条 salesOrder 关联的 out 流水，扣库存记毛利
+    const bottles = order.cases * product.bottlesPerCase + order.bottles;
+    if (bottles <= 0) {
+      showToast('NO_QTY');
+      return;
+    }
+    const result = shipSalesOrder(store.inventory(), product, {
+      orderId,
+      customerId: order.customerId,
+      warehouse: order.warehouse,
+      cases: order.cases,
+      bottles: order.bottles,
+      unitPriceFen: order.unitPriceFen,
+      note: order.note
+    }, ctx);
+    if (!result.ok) {
+      showToast(result.error.message);
+      return;
+    }
+    store.shipSalesOrder(orderId, result.value);
+    showToast(t(model, 'soShip') + ' ✓');
+  } else if (action === 'cancel') {
+    try {
+      store.cancelSalesOrder(orderId);
+      showToast(t(model, 'soCancel') + ' ✓');
+    } catch (err) {
+      showToast(String(err));
+    }
+  } else if (action === 'reverse') {
+    if (!confirm(t(model, 'soReverseConfirm'))) return;
+    try {
+      store.reverseSalesOrder(orderId);
+      showToast(t(model, 'soReverse') + ' ✓');
+    } catch (err) {
+      showToast(String(err));
+    }
+  }
+}
+
+function handleCuAction(action: string, cuId: string): void {
+  const model = vm();
+  if (action === 'edit') {
+    store.updateCustomer(cuId, { nameZh: '已编辑', note: '更新于 ' + new Date().toLocaleString() });
+  } else if (action === 'del') {
+    if (!confirm('删除客户？')) return;
+    store.deleteCustomer(cuId);
+  }
+  void model;
+}
+
+store.subscribe(renderAll);
+
+bind();
+renderAll();
+if (corrupted) showToast(t(vm(), 'storageCorrupted'));
+window.setTimeout(maybeShowP0, 600);
+window.setTimeout(maybeShowP1, 2200);

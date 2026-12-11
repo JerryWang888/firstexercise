@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80">
+  <!-- 反白版 · 白底 + 深金字 -->
+  <rect x="6" y="12" width="88" height="56" rx="14" fill="#FFFFFF" stroke="#E8C36A" stroke-width="2"/>
+  <text x="50" y="52" text-anchor="middle" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="34" font-weight="700" fill="#8B6914" letter-spacing="3">醇藏</text>
+  <text x="108" y="54" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="30" font-weight="700" fill="#FFFFFF" letter-spacing="3">醇藏</text>
+  <text x="108" y="70" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9" fill="rgba(255,255,255,.7)" letter-spacing="4">CHUNCANG · STOCK · WINE</text>
+</svg>

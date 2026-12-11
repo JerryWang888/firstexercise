@@ -1,0 +1,98 @@
+{
+  "meta": {
+    "date": "2026-11-13T17:58:41.484Z",
+    "browser": "Chrome headless",
+    "viewport": [
+      "390×844",
+      "768×1024",
+      "1440×900"
+    ]
+  },
+  "tests": {
+    "TC-01": {
+      "status": "pass",
+      "evidence": "默认库存页；KPI 4；卡片 20；脚本错误 0"
+    },
+    "TC-15": {
+      "status": "pass",
+      "evidence": "390px 滚动宽 390px；无横向溢出；底部导航 grid；记一笔 flex"
+    },
+    "TC-16": {
+      "status": "pass",
+      "evidence": "768px 库存列数 2；右侧面板 block；电脑工具 none；无横向溢出"
+    },
+    "TC-17": {
+      "status": "pass",
+      "evidence": "1440px 侧栏 block；表格 block；详情面板 block；20 行；无横向溢出"
+    },
+    "TC-02": {
+      "status": "partial",
+      "evidence": "数量 28→34 瓶且刷新保留=true；输入成本 ¥2,200 被重置，实际 ¥2150，应为 ¥2158.8"
+    },
+    "TC-18": {
+      "status": "pass",
+      "evidence": "手机与电脑同源读取：34 瓶、成本 ¥2150、最高预警 P0"
+    },
+    "TC-03": {
+      "status": "partial",
+      "evidence": "数量与默认价毛利公式正确；输入成交价 ¥2,400 被重置为 ¥2,280，提示“已出库 1 件 · 本次毛利 ¥780 撤销 60s”，自定义价应为 ¥1,500"
+    },
+    "TC-05": {
+      "status": "partial",
+      "evidence": "列表库存恢复=true（34 瓶）；撤销后详情索引陈旧=true；超时红冲未实现"
+    },
+    "TC-04": {
+      "status": "pass",
+      "evidence": "流水类型 ck/mv/out/in；时间、数量、单价、仓位字段完整=true；调拨生成双向流水"
+    },
+    "TC-06": {
+      "status": "partial",
+      "evidence": "盘点提示“盘点完成 · 差异 2 件 4 瓶 撤销 60s”；差异 >5% 后预警 7→7；差异高亮与 P1 未触发"
+    },
+    "TC-07": {
+      "status": "pass",
+      "evidence": "不足 3；超储 2；滞销 2；全部 20"
+    },
+    "TC-08": {
+      "status": "partial",
+      "evidence": "水晶剑南春补货 10 件后，自有预警 2→2，原预警仍存在=true；台账未驱动态预警，断货订单模型未实现"
+    },
+    "TC-09": {
+      "status": "pass",
+      "evidence": "“茅台”搜索 2 款；啤酒筛选 2/2；详情渠道 4 档，批价与价差可见"
+    },
+    "TC-19": {
+      "status": "pass",
+      "evidence": "分组 P0 · 2 / P1 · 3 / P2 · 2；摘要 7→关闭后 6→稍后仍 6；历史记录 1"
+    },
+    "TC-14": {
+      "status": "partial",
+      "evidence": "英文界面与酒名已切换；P0 仍含“强提醒”=true、“飞天茅台”=false、“平台公告”=false"
+    },
+    "TC-11": {
+      "status": "fail",
+      "evidence": "P0 首屏弹出=true；点击遮罩后关闭=true（PRD 要求不关闭）"
+    },
+    "TC-12": {
+      "status": "fail",
+      "evidence": "同一会话记录仅控制当前 session；模拟新会话后同一 P0 再次弹出=true；无 24h 去重时间戳"
+    },
+    "TC-13": {
+      "status": "fail",
+      "evidence": "免打扰设置控件 0 个；无时段调度或 P1/P2 静默逻辑；仅说明文案提及政策 P0 不受限制"
+    },
+    "TC-20": {
+      "status": "partial",
+      "evidence": "零配置预警 7 条；阈值依据可查看=true；自定义阈值锁定控件=false"
+    },
+    "TC-10": {
+      "status": "partial",
+      "evidence": "数量排序=true（升序）；不足筛选 3 行；导入提示“演示版不支持真实导入”；导出仅提示“已导出当前视图（演示）”，无真实 Excel/文件"
+    }
+  },
+  "summary": {
+    "pass": 9,
+    "partial": 8,
+    "fail": 3
+  }
+}

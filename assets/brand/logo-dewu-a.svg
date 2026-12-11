@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <!-- 方案 A：篆书方章 + 弧形水位线 -->
+  <!-- 设计思路：
+    借鉴得物「篆书精神 + 方中有圆 + 品牌符号融入字体」
+    方章：圆角方形，但内部笔画用篆书的曲笔弧线
+    品牌符号：弧形水位线（得物用50.4°斜杠代表态度，醇藏用弧形代表库存水位）
+    色彩：青瓷绿 #0C765F + 古金点缀（比得物荧光绿更克制，符合酒类调性）
+  -->
+  <!-- 方章背景 -->
+  <rect x="4" y="4" width="112" height="112" rx="18" fill="#0C765F"/>
+  <rect x="4" y="4" width="112" height="112" rx="18" fill="none" stroke="#0A5E4C" stroke-width="2"/>
+  
+  <!-- 篆书风格「醇」字 - 简化结构 -->
+  <!-- 左：西 + 右：享，但简化为篆书曲线感 -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 西字旁（篆书简化）-->
+    <path d="M28 28 Q40 22 52 28 L52 92" />
+    <path d="M28 44 L52 44" />
+    <path d="M28 62 Q34 68 40 62" />
+    <path d="M34 70 L34 92" />
+    <path d="M46 62 Q52 68 52 62" />
+    <path d="M46 70 L46 92" />
+    
+    <!-- 享字（篆书简化） -->
+    <path d="M60 30 Q76 22 92 30" />
+    <path d="M60 44 L92 44" />
+    <path d="M68 56 L84 56 Q76 68 68 56" />
+    <path d="M76 56 L76 92" />
+    <path d="M60 80 L92 80" />
+  </g>
+  
+  <!-- 弧形水位线（品牌符号）-->
+  <!-- 借鉴得物的50.4度斜杠，醇藏用弧形代表库存水位 -->
+  <path d="M10 98 Q60 86 110 98" fill="none" stroke="#E8C36A" stroke-width="5" stroke-linecap="round"/>
+  <path d="M10 102 Q60 92 110 102" fill="none" stroke="#E8C36A" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  
+  <!-- 水位刻度点 -->
+  <circle cx="28" cy="96" r="3" fill="#E8C36A"/>
+  <circle cx="60" cy="92" r="3" fill="#E8C36A"/>
+  <circle cx="92" cy="96" r="3" fill="#E8C36A"/>
+</svg>

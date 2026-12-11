@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { evaluateInventoryAlerts, sortAlerts } from '../../src/domain/alerts';
+import { projectInventory } from '../../src/domain/inventory-projector';
+import { issueStock, receiveStock } from '../../src/domain/inventory-commands';
+import type { LedgerEntry, Product } from '../../src/domain/models';
+
+const now = Date.UTC(2026, 10, 14, 4, 0, 0);
+const DAY = 86_400_000;
+
+const product: Product = {
+  id: 'p1',
+  nameZh: '水晶剑南春',
+  nameEn: 'Crystal Jiannanchun',
+  category: 'baijiu',
+  bottlesPerCase: 6,
+  referencePriceFen: 43_000,
+  safetyStockBottles: 12
+};
+
+let counter = 0;
+const ctx = { now, nextId: () => `a${++counter}` };
+
+function inbound(bottles: number, daysAgo = 10): LedgerEntry {
+  counter += 1;
+  return {
+    id: `i${counter}`,
+    spiritId: product.id,
+    warehouse: 'store',
+    kind: 'in',
+    bottlesDelta: bottles,
+    costDeltaFen: bottles * 42_000,
+    occurredAt: now - daysAgo * DAY
+  };
+}
+
+function evaluate(entries: LedgerEntry[], demandBottles: Record<string, number> = {}) {
+  return evaluateInventoryAlerts({
+    products: [product],
+    inventory: projectInventory(entries),
+    entries,
+    demandBottles,
+    now
+  });
+}
+
+describe('动态库存预警 ALT-U-001 ~ 008', () => {
+  it('低于安全库存产生 P1 自有库存预警', () => {
+    const entries = [inbound(9)];
+    const alerts = evaluate(entries);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ kind: 'low', level: 'P1', valueBottles: 9, thresholdBottles: 12 });
+  });
+
+  it('补货高于安全库存后原预警自动解除', () => {
+    const entries = [inbound(9)];
+    expect(evaluate(entries)).toHaveLength(1);
+
+    const received = receiveStock(projectInventory(entries), product, {
+      warehouse: 'store',
+      cases: 2,
+      bottles: 0,
+      unitCostFen: 43_000
+    }, ctx);
+    if (!received.ok) throw new Error(received.error.code);
+
+    const after = [...entries, ...received.value];
+    expect(evaluate(after)).toHaveLength(0);
+  });
+
+  it('零库存且存在待交付需求才产生 P0', () => {
+    const entries = [inbound(6, 5)];
+    const sold = issueStock(projectInventory(entries), product, {
+      warehouse: 'store',
+      cases: 1,
+      bottles: 0,
+      unitPriceFen: 45_000
+    }, ctx);
+    if (!sold.ok) throw new Error(sold.error.code);
+    const afterSale = [...entries, ...sold.value];
+
+    const withDemand = evaluate(afterSale, { [product.id]: 4 });
+    expect(withDemand.map(alert => alert.level)).toContain('P0');
+
+    const withoutDemand = evaluate(afterSale);
+    expect(withoutDemand.some(alert => alert.level === 'P0')).toBe(false);
+    expect(withoutDemand[0]?.kind).toBe('low');
+  });
+
+  it('超储需同时满足三倍安全库存与三十日无动销', () => {
+    const overstocked = [inbound(40, 60)];
+    expect(evaluate(overstocked)[0]).toMatchObject({ kind: 'over', level: 'P2' });
+
+    const recentlySold = [
+      ...overstocked,
+      {
+        id: 'out1',
+        spiritId: product.id,
+        warehouse: 'store' as const,
+        kind: 'out' as const,
+        bottlesDelta: -1,
+        costDeltaFen: -42_000,
+        occurredAt: now - 2 * DAY
+      }
+    ];
+    expect(evaluate(recentlySold).some(alert => alert.kind === 'over')).toBe(false);
+  });
+
+  it('盘点差异超过 5% 或 3 件产生 P1', () => {
+    const entries: LedgerEntry[] = [
+      inbound(24),
+      {
+        id: 'st1',
+        spiritId: product.id,
+        warehouse: 'store',
+        kind: 'stocktake',
+        bottlesDelta: -3,
+        costDeltaFen: -126_000,
+        occurredAt: now - DAY
+      }
+    ];
+    const alerts = evaluate(entries);
+    expect(alerts.some(alert => alert.kind === 'variance' && alert.level === 'P1')).toBe(true);
+  });
+
+  it('相同上下文重复求值结果稳定且键唯一', () => {
+    const entries = [inbound(9)];
+    const first = evaluate(entries);
+    const second = evaluate(entries);
+    expect(first).toEqual(second);
+    expect(new Set(first.map(alert => alert.key)).size).toBe(first.length);
+  });
+
+  it('P0 排在 P1 之前', () => {
+    const entries = [inbound(0), inbound(9)];
+    const sold = issueStock(projectInventory(entries), product, {
+      warehouse: 'store',
+      cases: 1,
+      bottles: 3,
+      unitPriceFen: 45_000
+    }, ctx);
+    if (!sold.ok) throw new Error(sold.error.code);
+
+    const alerts = sortAlerts(evaluate([...entries, ...sold.value], { [product.id]: 2 }));
+    expect(alerts[0]?.level).toBe('P0');
+  });
+});

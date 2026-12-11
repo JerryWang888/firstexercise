@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 56" width="240" height="56">
+  <!-- 深墨古金主题 -->
+  <rect x="0" y="0" width="56" height="56" rx="6" fill="#8B6914"/>
+  <text x="28" y="37" text-anchor="middle" dominant-baseline="middle" font-family="'Noto Serif SC','Source Han Serif SC','Songti SC',serif" font-size="34" font-weight="700" fill="#FFFFFF">醇</text>
+  <!-- 中文品牌名 -->
+  <text x="76" y="34" font-family="'Noto Serif SC','Source Han Serif SC','Songti SC',serif" font-size="22" font-weight="700" fill="#B8860B" letter-spacing="0.4">醇藏</text>
+  <!-- 拉丁副标 -->
+  <text x="76" y="48" font-family="ui-monospace,SFMono-Regular,'JetBrains Mono',Menlo,monospace" font-size="10" font-weight="500" fill="#8B7534" letter-spacing="1.8">CHUNCANG · CELLAR</text>
+</svg>

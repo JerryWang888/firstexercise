@@ -1,0 +1,23 @@
+[
+  {
+    "name": "dir-1",
+    "desktopOverflow": false,
+    "mobileOverflow": false,
+    "filteredCards": 1,
+    "errors": []
+  },
+  {
+    "name": "dir-2",
+    "desktopOverflow": false,
+    "mobileOverflow": false,
+    "filteredCards": 1,
+    "errors": []
+  },
+  {
+    "name": "dir-3",
+    "desktopOverflow": false,
+    "mobileOverflow": false,
+    "filteredCards": 1,
+    "errors": []
+  }
+]

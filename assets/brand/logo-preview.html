@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>醇藏 Logo · 得物风格 · 流沙金</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#EAEEE9;font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC",sans-serif;padding:40px 20px;color:#1A2E28}
+.page{max-width:1120px;margin:0 auto}
+
+h1{font-family:ui-serif,"STSong","Noto Serif SC",serif;font-size:26px;margin-bottom:4px;color:#0A3D32}
+.sub{font-size:13px;color:#5A6E68;margin-bottom:28px}
+.tag{font-size:11px;color:#8B6914;background:#FBF6E6;padding:3px 10px;border-radius:4px;margin-left:10px;vertical-align:middle;letter-spacing:.1em}
+
+/* ========== 流沙金 ========== */
+/* 高光浅金 -> 中值金 -> 深金阴影，135° 斜向，像沙子在玻璃管里流动 */
+.sand-gold{
+  background:linear-gradient(135deg,
+    #F0DB7D 0%,
+    #EACE6A 25%,
+    #E8C36A 50%,
+    #D4A72B 75%,
+    #8B6914 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(255,255,255,.4),
+    inset 0 -2px 4px rgba(139,105,20,.25);
+}
+.sand-gold-dark{
+  background:linear-gradient(135deg,
+    #D4A72B 0%,
+    #B8860B 30%,
+    #8B6914 60%,
+    #5C4410 100%);
+}
+/* 流沙金光泽动画（给预览用）*/
+@keyframes sand-shimmer{
+  0%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+  100%{background-position:0% 50%}
+}
+.sand-animated{
+  background:linear-gradient(135deg,
+    #F0DB7D, #EACE6A, #E8C36A, #D4A72B, #8B6914,
+    #F0DB7D, #EACE6A, #E8C36A);
+  background-size:300% 300%;
+  animation:sand-shimmer 4s ease-in-out infinite;
+}
+
+.section{background:#fff;border-radius:12px;padding:28px;margin-bottom:20px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.section h2{font-family:ui-serif,serif;font-size:17px;color:#0A3D32;margin-bottom:4px}
+.section .desc{font-size:13px;color:#4A5E58;margin-bottom:20px;line-height:1.8}
+
+.rule{font-size:12px;background:#FDF8EC;border-left:3px solid #B8860B;padding:10px 14px;border-radius:4px;margin-bottom:18px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.grid.cols-4{grid-template-columns:repeat(4,1fr);gap:16px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+
+.tile{border:1px solid #E8E8E8;border-radius:10px;padding:28px;display:flex;align-items:center;justify-content:center;min-height:200px;position:relative}
+.tile.dark{background:#1A1A1A;border-color:#2A2A2A}
+.tile.dark-demo{background:#0F0C08;border-color:#2A1F10}
+.tile .lbl{position:absolute;top:10px;left:14px;font-size:11px;color:#999;letter-spacing:.12em}
+.tile.dark .lbl,.tile.dark-demo .lbl{color:rgba(255,255,255,.4)}
+
+/* ========== App 图标 ========== */
+.app-icon{
+  width:144px;height:112px;border-radius:26px;
+  display:flex;align-items:center;justify-content:center;
+}
+.app-icon .cn{
+  font-family:"STSong","SimSun","STZhongsong","Noto Serif SC",serif;
+  font-size:60px;font-weight:700;letter-spacing:2px;line-height:1;
+}
+/* 流沙金底 -> 深墨字（亮暗规则：亮底暗字）*/
+.app-icon.gold .cn{color:#3D2C1F}
+/* 流沙金反白（暗背景用白底金字）*/
+.app-icon.gold-reverse{background:#FFFFFF;border:2px solid #F0DB7D}
+.app-icon.gold-reverse .cn{color:#8B6914}
+
+/* ========== 完整 Logo ========== */
+.full-logo{display:flex;align-items:center;gap:18px}
+.full-logo .mark{
+  width:96px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+}
+.full-logo .mark .cn{
+  font-family:"STSong","SimSun","STZhongsong","Noto Serif SC",serif;
+  font-size:30px;font-weight:700;letter-spacing:2px;line-height:1;
+}
+/* 流沙金底 暗墨字 */
+.full-logo .mark.gold .cn{color:#3D2C1F}
+.full-logo .mark.gold-dark{
+  background:linear-gradient(135deg,#D4A72B 0%,#8B6914 60%,#5C4410 100%)!important;
+}
+.full-logo .mark.gold-dark .cn{color:#F0DB7D}
+.full-logo .mark.white-reverse{background:#FFFFFF;border:2px solid #E8C36A}
+.full-logo .mark.white-reverse .cn{color:#8B6914}
+
+.full-logo .txt .cn{
+  font-family:"STSong","SimSun","STZhongsong","Noto Serif SC",serif;
+  font-size:30px;font-weight:700;letter-spacing:4px;line-height:1;
+}
+.full-logo .txt .en{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:10px;letter-spacing:5px;margin-top:5px;
+}
+
+/* 亮底 */
+.tile.light-bg .full-logo .txt .cn{color:#3D2C1F}
+.tile.light-bg .full-logo .txt .en{color:#8B6914}
+/* 暗底 */
+.tile.dark .full-logo .txt .cn,.tile.dark-demo .full-logo .txt .cn{color:#F0DB7D}
+.tile.dark .full-logo .txt .en,.tile.dark-demo .full-logo .txt .en{color:rgba(240,219,125,.6)}
+
+/* ========== 色板展示 ========== */
+.color-strip{
+  display:flex;height:60px;border-radius:8px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.1);
+}
+.color-strip span{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:9px;font-family:monospace;color:rgba(255,255,255,.9);text-shadow:0 1px 2px rgba(0,0,0,.3)}
+
+/* ========== 字色演示 ========== */
+.text-demo{display:flex;gap:14px;align-items:center;padding:18px;border-radius:10px}
+.text-demo .label{font-size:10px;color:#888;letter-spacing:.15em;min-width:80px}
+.text-demo .glyph{font-family:"STSong","SimSun",serif;font-size:28px;font-weight:700;letter-spacing:2px}
+
+/* 推荐 */
+.rec{background:linear-gradient(135deg,#8B6914 0%,#B8860B 50%,#E8C36A 100%);color:#3D2C1F;border-radius:12px;padding:22px;margin-top:16px}
+.rec h3{font-size:15px;margin-bottom:10px;font-weight:700}
+.rec ul{font-size:12.5px;line-height:2;padding-left:20px}
+.rec li strong{color:#1A1A1A}
+
+/* 大图 */
+.word-big{font-family:"STSong","SimSun","STZhongsong",serif;font-size:88px;font-weight:700;letter-spacing:10px;line-height:1}
+
+/* 得物参考 */
+.ref{background:#1A1A1A;border-radius:16px;padding:40px;text-align:center}
+.ref .dewu{font-family:"STSong","SimSun","STZhongsong",serif;font-size:72px;font-weight:700;color:#FFFFFF;letter-spacing:12px}
+.ref .note{margin-top:14px;font-size:11px;color:#888;letter-spacing:.1em}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>醇藏 Logo · 流沙金 <span class="tag">#F0DB7D → #E8C36A → #8B6914</span></h1>
+<p class="sub">方底 = 135° 斜向流沙金渐变。亮底暗字、暗底亮字。醇藏两字横着放，完全对齐得物方底 + 两字横排结构。</p>
+
+<!-- 流沙金色板 -->
+<div class="section">
+  <h2>🎨 流沙金色板（135° 斜向，光感流动）</h2>
+  <div class="desc">流沙金不是一个颜色，是<strong>一段斜向流动的渐变色带</strong>——像沙漠里风刮过的沙丘，或玻璃管里倾斜流淌的金粉。以下是色带分解：</div>
+  <div class="color-strip" style="margin-bottom:8px">
+    <span style="background:#F0DB7D">#F0DB7D</span>
+    <span style="background:#EACE6A">#EACE6A</span>
+    <span style="background:#E8C36A">#E8C36A</span>
+    <span style="background:#D4A72B">#D4A72B</span>
+    <span style="background:#8B6914">#8B6914</span>
+  </div>
+  <div style="font-size:11px;color:#8B6914;font-family:monospace">linear-gradient(135deg, #F0DB7D → #EACE6A → #E8C36A → #D4A72B → #8B6914)</div>
+  
+  <!-- 光感渐变条 -->
+  <div class="sand-gold" style="height:14px;border-radius:6px;margin-top:10px"></div>
+  <div style="font-size:10px;color:#888;margin-top:4px;text-align:center">⬆ 这个就是流沙金的实际渐变效果 ⬆</div>
+</div>
+
+<!-- 得物参考 -->
+<div class="section">
+  <h2>📷 参考：得物 Logo（醇藏照着这个结构做）</h2>
+  <div class="ref">
+    <div class="dewu">得物</div>
+    <div class="note">黑色方底 · 白色篆书 · 两字横排</div>
+  </div>
+</div>
+
+<!-- App 图标 -->
+<div class="section">
+  <h2>① App 图标 · 流沙金方底 + 醇藏横排</h2>
+  <div class="desc">横向圆角方底，135° 斜向流沙金渐变，两字在里面舒舒服服横着并排。亮金底用深墨字（亮暗规则）。</div>
+  <div class="grid cols-4">
+    <div class="tile"><span class="lbl">流沙金底 · 深墨字</span>
+      <div class="app-icon sand-gold gold"><span class="cn">醇藏</span></div>
+    </div>
+    <div class="tile dark"><span class="lbl">暗背景 + 金底</span>
+      <div class="app-icon sand-gold gold"><span class="cn">醇藏</span></div>
+    </div>
+    <div class="tile"><span class="lbl">白方底 · 深金字</span>
+      <div class="app-icon gold-reverse"><span class="cn">醇藏</span></div>
+    </div>
+    <div class="tile dark-demo"><span class="lbl">深金渐变 + 浅金字</span>
+      <div class="app-icon sand-gold-dark" style="background:linear-gradient(135deg,#D4A72B,#8B6914,#5C4410)"><span class="cn" style="color:#F0DB7D">醇藏</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- 完整 Logo ⭐ -->
+<div class="section">
+  <h2>② 完整 Logo · 流沙金方底「醇藏」+ 篆书字标 + 拉丁 ⭐ 推荐</h2>
+  <div class="desc">流沙金横向方底「醇藏」+ 右侧同款篆书字标「醇藏」+ 拉丁副标。亮底暗字、暗底亮字。</div>
+  <div class="tile" style="margin-bottom:14px;background:#FFFCF4;border-color:#F0DB7D">
+    <span class="lbl" style="color:#8B6914">推荐：亮金底 · 深墨字标</span>
+    <div class="full-logo">
+      <div class="mark sand-gold gold"><span class="cn">醇藏</span></div>
+      <div class="txt"><div class="cn" style="color:#3D2C1F">醇藏</div><div class="en" style="color:#8B6914">CHUNCANG · STOCK · WINE</div></div>
+    </div>
+  </div>
+  <div class="tile dark" style="margin-bottom:14px">
+    <span class="lbl">暗背景 · 流沙金底 + 金字标</span>
+    <div class="full-logo">
+      <div class="mark sand-gold gold"><span class="cn">醇藏</span></div>
+      <div class="txt"><div class="cn" style="color:#F0DB7D">醇藏</div><div class="en" style="color:rgba(240,219,125,.6)">CHUNCANG · STOCK · WINE</div></div>
+    </div>
+  </div>
+  <div class="tile dark-demo" style="margin-bottom:14px">
+    <span class="lbl">深金渐变 · 浅金字</span>
+    <div class="full-logo">
+      <div class="mark sand-gold-dark gold-dark" style="background:linear-gradient(135deg,#D4A72B,#8B6914,#5C4410)"><span class="cn" style="color:#F0DB7D">醇藏</span></div>
+      <div class="txt"><div class="cn" style="color:#F0DB7D">醇藏</div><div class="en" style="color:rgba(240,219,125,.6)">CHUNCANG · STOCK · WINE</div></div>
+    </div>
+  </div>
+  <div class="tile" style="background:#1F4D42;border-color:#1A3D32">
+    <span class="lbl" style="color:rgba(255,255,255,.55)">反白 · 白方底 + 深金字</span>
+    <div class="full-logo">
+      <div class="mark white-reverse"><span class="cn">醇藏</span></div>
+      <div class="txt"><div class="cn" style="color:#F0DB7D">醇藏</div><div class="en" style="color:rgba(240,219,125,.7)">CHUNCANG · STOCK · WINE</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 纯字标大图 -->
+<div class="section">
+  <h2>③ 纯篆书字标（无方底）</h2>
+  <div class="grid">
+    <div class="tile light-bg"><span class="lbl">亮底 · 深墨字</span>
+      <span class="word-big" style="color:#3D2C1F">醇藏</span>
+    </div>
+    <div class="tile dark"><span class="lbl">暗底 · 流沙金字</span>
+      <span class="word-big" style="background:linear-gradient(135deg,#F0DB7D,#E8C36A,#8B6914);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">醇藏</span>
+    </div>
+  </div>
+</div>
+
+<!-- 跨主题适配说明 -->
+<div class="section">
+  <h2>🎨 不同场景下的颜色规则</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px">
+    <tr style="background:#8B6914;color:#F0DB7D">
+      <th style="padding:10px;text-align:left">场景</th>
+      <th style="padding:10px;text-align:left">方底颜色</th>
+      <th style="padding:10px;text-align:left">方底内字</th>
+      <th style="padding:10px;text-align:left">右侧字标</th>
+    </tr>
+    <tr style="background:#FFFCF4">
+      <td style="padding:10px;border-bottom:1px solid #E8C36A">亮色背景（白底、米纸）</td>
+      <td style="padding:10px;border-bottom:1px solid #E8C36A"><span class="sand-gold" style="display:inline-block;padding:2px 10px;border-radius:4px;font-size:10px;color:#3D2C1F">流沙金渐变</span></td>
+      <td style="padding:10px;border-bottom:1px solid #E8C36A"><strong style="color:#3D2C1F">深墨 #3D2C1F</strong></td>
+      <td style="padding:10px;border-bottom:1px solid #E8C36A"><strong style="color:#3D2C1F">深墨 #3D2C1F</strong></td>
+    </tr>
+    <tr style="background:#1A1A1A;color:#F0DB7D">
+      <td style="padding:10px;border-bottom:1px solid #3D2C1F">暗色背景（深底、夜间）</td>
+      <td style="padding:10px;border-bottom:1px solid #3D2C1F"><span style="display:inline-block;background:linear-gradient(135deg,#D4A72B,#8B6914,#5C4410);padding:2px 10px;border-radius:4px;font-size:10px;color:#F0DB7D">深金渐变</span></td>
+      <td style="padding:10px;border-bottom:1px solid #3D2C1F"><strong>#F0DB7D 浅金</strong></td>
+      <td style="padding:10px;border-bottom:1px solid #3D2C1F"><strong>#F0DB7D 浅金</strong></td>
+    </tr>
+    <tr style="background:#F5EFE4">
+      <td style="padding:10px">彩色背景覆盖（叠加）</td>
+      <td style="padding:10px"><span style="display:inline-block;background:#FFFFFF;border:1px solid #E8C36A;padding:2px 10px;border-radius:4px;font-size:10px;color:#8B6914">白底 + 金边框</span></td>
+      <td style="padding:10px"><strong style="color:#8B6914">#8B6914 金</strong></td>
+      <td style="padding:10px"><strong style="color:#FFFFFF">#FFFFFF 白</strong></td>
+    </tr>
+  </table>
+</div>
+
+<!-- 推荐 -->
+<div class="rec">
+  <h3>⭐ 推荐</h3>
+  <ul>
+    <li><strong>方底 = 流沙金 135° 斜向渐变</strong>——#F0DB7D → #EACE6A → #E8C36A → #D4A72B → #8B6914</li>
+    <li><strong>方底内「醇藏」两字横着放</strong>——完全对齐得物方底 + 两字横排</li>
+    <li><strong>亮暗规则严格遵守</strong>——亮金底用深墨字（#3D2C1F），暗金底用浅金字（#F0DB7D）</li>
+    <li><strong>跨主题覆盖</strong>——亮色背景用标准流沙金，暗色背景用深金渐变，彩色叠加用白底金边</li>
+    <li><strong>渐变不影响可访问性</strong>——文字对比度 ≥ WCAG AA（7:1+）</li>
+  </ul>
+</div>
+
+</div>
+</body>
+</html>

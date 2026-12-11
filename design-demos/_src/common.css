@@ -1,0 +1,90 @@
+html[data-demo] body{font-size:14px;line-height:1.55;background:var(--bg);color:var(--ink)}
+html[data-demo] .brand-name,html[data-demo] .mobile-brand .n{font-family:var(--serif)}
+html[data-demo] .brand-sub{font-size:10px;letter-spacing:.18em}
+html[data-demo] .side-title{font-size:12px;letter-spacing:.1em}
+html[data-demo] .side-alert .t{font-size:14px}
+html[data-demo] .side-alert .m,html[data-demo] .policy span{font-size:12px}
+html[data-demo] .policy div,html[data-demo] .nav-item{font-size:14px}
+html[data-demo] .summary .txt{font-size:14px}
+html[data-demo] .summary .go{font-size:12px}
+html[data-demo] .kpi label{font-size:12px;letter-spacing:.08em}
+html[data-demo] .kpi .v{font-family:var(--serif);font-size:26px}
+html[data-demo] .chip{font-size:13px;min-height:36px;padding:7px 14px}
+html[data-demo] .top-search input{font-size:14px;min-height:40px}
+html[data-demo] .top-search svg{top:12px}
+html[data-demo] .btn-gold,html[data-demo] .btn-ghost{font-size:13px;min-height:40px}
+html[data-demo] .lang button{font-size:12px;min-height:34px}
+html[data-demo] .icon-btn{width:40px;height:40px}
+html[data-demo] tbody td{font-size:14px;padding-top:14px;padding-bottom:14px}
+html[data-demo] thead th{font-size:12px;letter-spacing:.06em}
+html[data-demo] .t-name{font-family:var(--serif);font-size:15px}
+html[data-demo] .t-sub{font-size:12px}
+html[data-demo] .tag,html[data-demo] .badge{font-size:12px;padding:3px 7px}
+html[data-demo] .mode button{font-size:12px;min-height:34px}
+html[data-demo] #tableCount,html[data-demo] #compareBtn{font-size:12px!important}
+html[data-demo] .c-name{font-family:var(--serif);font-size:18px}
+html[data-demo] .c-sub{font-size:13px}
+html[data-demo] .c-qty .big{font-family:var(--serif);font-size:30px}
+html[data-demo] .c-qty .unit,html[data-demo] .c-foot{font-size:13px}
+html[data-demo] .c-foot b,html[data-demo] .c-foot .pl{font-family:var(--serif);font-size:15px}
+html[data-demo] .p-title{font-family:var(--serif);font-size:20px}
+html[data-demo] .p-sub{font-size:12px}
+html[data-demo] .p-block h4{font-size:12px;letter-spacing:.08em}
+html[data-demo] .p-row,html[data-demo] .ch,html[data-demo] .flow,html[data-demo] .flow .ds .n{font-size:13px}
+html[data-demo] .flow .ds .s,html[data-demo] .flow .ty{font-size:12px}
+html[data-demo] .p-block h4 .rng button{font-size:12px;min-height:30px}
+html[data-demo] .hint{font-size:12px}
+html[data-demo] .page-head h1{font-family:var(--serif);font-size:24px}
+html[data-demo] .page-head span,html[data-demo] .a-time{font-size:12px}
+html[data-demo] .a-title{font-size:15px}
+html[data-demo] .a-reason{font-size:14px}
+html[data-demo] .a-meta{font-size:12px}
+html[data-demo] .a-act button{font-size:12px;min-height:36px}
+html[data-demo] .mkt .nm{font-family:var(--serif);font-size:16px}
+html[data-demo] .mkt .mt{font-size:12px}
+html[data-demo] .mkt .px .p{font-family:var(--serif);font-size:20px}
+html[data-demo] .mkt .px .ch{font-size:12px}
+html[data-demo] .fld label{font-size:12px}
+html[data-demo] .fld select,html[data-demo] .fld input,html[data-demo] .fld textarea{font-size:16px;min-height:44px}
+html[data-demo] .seg-line button,html[data-demo] .seg button{font-size:13px;min-height:40px}
+html[data-demo] .m-reason{font-size:14px}
+html[data-demo] .m-note{font-size:12px}
+html[data-demo] .m-grid label{font-size:12px}
+html[data-demo] .m-grid span{font-size:14px}
+html[data-demo] .toast{font-size:13px}
+html[data-demo] .card,html[data-demo] .table-wrap,html[data-demo] .kpis,html[data-demo] .summary,html[data-demo] .mkt,html[data-demo] .alert-card{box-shadow:var(--sh)}
+html[data-demo] .up{color:var(--up)!important}
+html[data-demo] .down{color:var(--down)!important}
+html[data-demo] .brand-sub,html[data-demo] .mobile-brand .s{font-size:12px;letter-spacing:.12em}
+html[data-demo] .nav-item .n{font-size:12px}
+html[data-demo] .kpi .v small{font-size:12px}
+html[data-demo] tbody td:nth-child(3){font-size:14px!important}
+html[data-demo] .fav-btn{font-size:12px;padding:4px 9px}
+html[data-demo] .ch .lo{font-size:12px}
+html[data-demo] #recordStockHint{font-size:12px!important}
+html[data-demo] .qty-row .u span{font-size:12px}
+html[data-demo] .sum-line{font-size:12px}
+html[data-demo] .tab .bdg{font-size:12px;min-width:18px;height:18px;border-radius:9px}
+@media(max-width:767px){
+  html[data-demo] .topbar-in{padding:12px 16px}
+  html[data-demo] .top-search input{font-size:16px;min-height:44px}
+  html[data-demo] .top-search svg{top:14px}
+  html[data-demo] .summary{margin-top:12px;padding:12px 14px}
+  html[data-demo] .summary .txt{font-size:14px}
+  html[data-demo] .summary .go{font-size:12px}
+  html[data-demo] .kpi{padding:14px}
+  html[data-demo] .kpi .v{font-size:25px}
+  html[data-demo] .chip{min-height:44px;font-size:14px}
+  html[data-demo] .stock-list{gap:12px;padding-top:10px}
+  html[data-demo] .card{padding:16px;border-radius:14px}
+  html[data-demo] .c-name{font-size:18px}
+  html[data-demo] .c-sub{font-size:13px}
+  html[data-demo] .c-foot{font-size:13px;gap:10px;flex-wrap:wrap}
+  html[data-demo] .c-foot .pl{margin-left:auto}
+  html[data-demo] .tab{min-height:58px;font-size:12px}
+  html[data-demo] .fab{min-height:48px;font-size:14px}
+  html[data-demo] .page-head span{font-size:12px}
+  html[data-demo] .a-title,html[data-demo] .a-reason{font-size:15px}
+  html[data-demo] .a-act button{min-height:44px;padding:8px 12px}
+  html[data-demo] .search-wrap input{font-size:16px;min-height:44px}
+}

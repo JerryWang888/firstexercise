@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<title>醇藏 · 库存与风险预警</title>
+<link rel="stylesheet" href="./src/styles/app.css">
+<link rel="stylesheet" href="./src/styles/themes.css">
+<link rel="icon" href="data:,">
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t === 'cellar' || t === 'paper' || t === 'ink') {
+      document.documentElement.dataset.theme = t;
+    }
+  })();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app">
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="mobile-brand">
+        <span class="n" data-i18n="brand">醇藏</span>
+        <span class="s">CHUNCANG · CELLAR</span>
+      </div>
+      <div class="top-search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="topSearch" type="search" data-i18n-ph="searchPh" placeholder="搜索酒品 / 品牌">
+      </div>
+      <div class="spacer"></div>
+      <div class="btn-ghost tbl-tools" id="deskTools">
+        <button data-i18n="importBtn">批量导入</button>
+        <span style="opacity:.3">|</span>
+        <button data-i18n="exportBtn">导出视图</button>
+        <span style="opacity:.3">|</span>
+        <button id="helpBtn" data-i18n="thresholds">自动阈值</button>
+      </div>
+      <div class="lang">
+        <button data-lang="zh" class="on">中</button>
+        <button data-lang="en">EN</button>
+      </div>
+      <button class="icon-btn" id="refreshBtn" title="刷新">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+      </button>
+      <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
+    </div>
+  </header>
+
+  <!-- 仓库情况：库存 + 盈亏（置顶主位） -->
+  <div class="kpis" id="kpis"></div>
+
+  <!-- 左侧：预警中心 + 政策时间线 -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">醇</div>
+      <div>
+        <div class="brand-name" data-i18n="brand">醇藏</div>
+        <div class="brand-sub">CHUNCANG · CELLAR</div>
+      </div>
+    </div>
+
+    <div class="side-title"><span data-i18n="alertCenter">预警中心</span><b id="sideAlertCount">0</b></div>
+    <div id="sideAlerts"></div>
+
+    <div class="side-title"><span data-i18n="policyTimeline">政策时间线</span></div>
+    <div class="policy" id="policyList"></div>
+
+    <div class="side-title"><span data-i18n="ledger">库存台账</span></div>
+    <div id="sideNav"></div>
+
+    <div class="side-title"><span data-i18n="favList">关注酒品</span></div>
+    <div id="sideFav"></div>
+  </aside>
+
+  <main class="main">
+    <div class="summary" id="summaryBar">
+      <span class="dot"></span>
+      <span class="txt" id="summaryText"></span>
+      <span class="go" id="summaryGo">立即处理 ›</span>
+    </div>
+
+    <!-- 库存 -->
+    <section class="view" id="view-stock">
+      <div class="filters" id="stockFilters"></div>
+      <div class="stock-list" id="stockList"></div>
+      <div class="table-wrap" id="tableWrap">
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+          <span id="tableCount" style="font-size:11px;color:var(--dim)"></span>
+          <div class="mode" id="viewMode">
+            <button class="on" data-mode="table" data-i18n="tableView">表格</button>
+            <button data-mode="cards" data-i18n="cardView">卡片</button>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn-ghost" id="compareBtn" style="font-size:11px">对比选中 <span id="cmpCount">0</span>/6</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:34px"><input type="checkbox" class="chk" id="chkAll"></th>
+            <th data-sort="name" data-i18n="colName">酒品</th>
+            <th data-sort="wh" data-i18n="colWh">仓位</th>
+            <th data-sort="qty" class="r" data-i18n="colQty">数量</th>
+            <th data-sort="cost" class="r" data-i18n="colCost">成本</th>
+            <th data-sort="ref" class="r" data-i18n="colRef">当前批价</th>
+            <th data-sort="pnl" class="r" data-i18n="colPnl">浮盈浮亏</th>
+            <th data-sort="status" data-i18n="colStatus">状态</th>
+          </tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 预警 -->
+    <section class="view" id="view-alert" hidden>
+      <div class="page-head">
+        <h1 data-i18n="alertPage">风险预警</h1>
+        <span id="alertSub"></span>
+      </div>
+      <div class="seg" id="alertSeg">
+        <button class="on" data-astate="todo" data-i18n="todo">待处理</button>
+        <button data-astate="done" data-i18n="history">历史</button>
+      </div>
+      <div style="margin:8px 0"><button class="btn-ghost sm" id="toggleRulesBtn" data-i18n="ruleTitle">规则配置</button></div>
+      <div id="rulesBody" hidden></div>
+      <div id="alertBody"></div>
+    </section>
+
+    <!-- 行情 -->
+    <section class="view" id="view-market" hidden>
+      <div class="page-head">
+        <h1 data-i18n="marketPage">行情参考</h1>
+        <span data-i18n="marketSub">仅作辅助判断，不构成投资建议</span>
+      </div>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="mktSearch" type="search" data-i18n-ph="searchPh" placeholder="搜索酒品 / 品牌">
+      </div>
+      <div class="filters" id="mktFilters"></div>
+      <div class="mkt-list" id="mktList"></div>
+    </section>
+
+    <!-- 销售单 -->
+    <section class="view" id="view-sales" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="soTitle">销售单</h1>
+          <span data-i18n="soSub">两步走：先创建，再发货</span>
+        </div>
+        <button class="btn-primary" id="newSoBtn" data-i18n="soCreate">新建销售单</button>
+      </div>
+      <div class="seg" id="soSeg">
+        <button class="on" data-sostate="all" data-i18n="all">全部</button>
+        <button data-sostate="pending" data-i18n="soPending">待发货</button>
+        <button data-sostate="shipped" data-i18n="soShipped">已发货</button>
+        <button data-sostate="reversed" data-i18n="soReversed">已反结账</button>
+      </div>
+      <div id="soList"></div>
+    </section>
+
+    <!-- 报表 -->
+    <section class="view" id="view-report" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="repTitle">经营报表</h1>
+          <span data-i18n="repSub">按日 / 月 / 年聚合营业额、成本、毛利</span>
+        </div>
+      </div>
+      <div class="seg" id="repSeg">
+        <button class="on" data-rep="day" data-i18n="repDaily">日报</button>
+        <button data-rep="month" data-i18n="repMonthly">月报</button>
+        <button data-rep="year" data-i18n="repYearly">年报</button>
+      </div>
+      <div id="reportBody"></div>
+    </section>
+
+    <!-- 客户 -->
+    <section class="view" id="view-customer" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="cuTitle">客户档案</h1>
+          <span data-i18n="cuSub">按客户查看历史营业额与毛利</span>
+        </div>
+        <button class="btn-primary" id="newCuBtn" data-i18n="cuAdd">新建客户</button>
+      </div>
+      <div id="customerList"></div>
+    </section>
+
+    <!-- 提货卡 -->
+    <section class="view" id="view-gift" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="giftTitle">提货卡</h1>
+          <span data-i18n="giftSub">发放扣主仓，兑换绑定销售单</span>
+        </div>
+        <div class="seg-inline">
+          <button class="btn-primary" id="issueGiftBtn" data-i18n="giftIssue">发放</button>
+          <button class="btn-ghost" id="redeemGiftBtn" data-i18n="giftRedeem">兑换</button>
+        </div>
+      </div>
+      <div id="giftList"></div>
+    </section>
+
+    <!-- 流水台账（红冲入口） -->
+    <section class="view" id="view-ledgers" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="ledgerTitle">流水台账</h1>
+          <span data-i18n="ledgerSub">全部入库、销售、调拨、盘点、红冲</span>
+        </div>
+      </div>
+      <div id="ledgerBody"></div>
+    </section>
+
+    <!-- 盘点单任务 -->
+    <section class="view" id="view-stocktake" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="stTitle">库存盘点</h1>
+          <span data-i18n="stSub">选仓库 → 自动拉库存明细 → 填实盘 → 批量提交</span>
+        </div>
+        <button class="btn-primary" id="newStBtn" data-i18n="stNewTask">新建盘点单</button>
+      </div>
+      <div class="st-toolbar">
+        <label class="field-s"><span data-i18n="stWarehouse">仓库</span>
+          <select id="stWarehouseSel">
+            <option value="store" data-i18n="store">门店</option>
+            <option value="warehouse" data-i18n="warehouse">仓库</option>
+            <option value="consignment" data-i18n="consignment">代存</option>
+          </select>
+        </label>
+        <label class="field-s"><span data-i18n="stCat">品类（可选）</span>
+          <select id="stCatSel">
+            <option value="">—</option>
+            <option value="baijiu" data-i18n="cat-baijiu">白酒</option>
+            <option value="wine" data-i18n="cat-wine">葡萄酒</option>
+            <option value="whisky" data-i18n="cat-whisky">威士忌</option>
+            <option value="beer" data-i18n="cat-beer">啤酒</option>
+          </select>
+        </label>
+        <label class="field-s"><span data-i18n="stBrand">品牌（可选）</span>
+          <input id="stBrandInput" type="search" placeholder="品牌关键词">
+        </label>
+      </div>
+      <div id="stocktakeBody"></div>
+    </section>
+  </main>
+
+  <!-- 右侧详情面板 -->
+  <aside class="panel">
+    <div class="panel-in" id="panelBody"></div>
+  </aside>
+</div>
+
+<!-- 底部导航 -->
+<nav class="tabbar">
+  <button class="tab on" data-view="stock">
+    <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/></svg>
+    <span data-i18n="tabStock">库存</span>
+  </button>
+  <button class="tab" data-view="sales">
+    <svg viewBox="0 0 24 24"><path d="M3 6h13l5 5v7a2 2 0 01-2 2H3z"/><path d="M6 10h14M6 14h10"/></svg>
+    <span data-i18n="tabSales">销售</span>
+  </button>
+  <button class="tab" data-view="report">
+    <svg viewBox="0 0 24 24"><rect x="4" y="14" width="3" height="7"/><rect x="10" y="9" width="3" height="12"/><rect x="16" y="4" width="3" height="17"/></svg>
+    <span data-i18n="tabReport">报表</span>
+  </button>
+  <button class="tab" data-view="customer">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>
+    <span data-i18n="tabCustomer">客户</span>
+  </button>
+  <button class="tab" data-view="gift">
+    <svg viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v10h14V12M12 8v14M8 8a3 3 0 01-2-5 3 3 0 000 5M16 8a3 3 0 002-5 3 3 0 010 5"/></svg>
+    <span data-i18n="tabGift">提货卡</span>
+  </button>
+  <button class="tab" data-view="ledgers">
+    <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+    <span data-i18n="ledgerTitle">流水</span>
+  </button>
+  <button class="tab" data-view="alert">
+    <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 016 6v4l2 3H4l2-3V9a6 6 0 016-6z"/><path d="M10 19a2 2 0 004 0"/></svg>
+    <span data-i18n="tabAlert">预警</span>
+    <span class="bdg" id="tabBadge">0</span>
+  </button>
+  <button class="tab" data-view="market">
+    <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+    <span data-i18n="tabMarket">行情</span>
+  </button>
+  <button class="tab" data-view="stocktake">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>
+    <span data-i18n="tabStocktake">盘点</span>
+  </button>
+</nav>
+
+<button class="fab" id="fabRecord">
+  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  <span data-i18n="record">记一笔</span>
+</button>
+
+<div class="backdrop" id="backdrop"></div>
+
+<!-- 记一笔 -->
+<div class="sheet" id="recordSheet">
+  <div class="grab"></div>
+  <div class="sheet-h">
+    <h3 data-i18n="recordTitle">记一笔</h3>
+    <span id="recordStockHint" style="font-size:10px;color:var(--dim)"></span>
+    <button class="x" data-close="recordSheet">✕</button>
+  </div>
+  <div class="form">
+    <div class="seg-line" id="recType">
+      <button class="on" data-rt="in" data-i18n="rIn">入库</button>
+      <button data-rt="out" data-i18n="rOut">出库</button>
+      <button data-rt="move" data-i18n="rMove">调拨</button>
+      <button data-rt="check" data-i18n="rCheck">盘点</button>
+    </div>
+    <div class="fld">
+      <label data-i18n="fSpirit">酒品</label>
+      <select id="recSpirit"></select>
+    </div>
+    <div id="recWhWrap" class="qty-row">
+      <div class="fld">
+        <label id="whLabel" data-i18n="fWh">仓位</label>
+        <select id="recWh"></select>
+      </div>
+      <div class="fld" id="recToWrap" hidden>
+        <label data-i18n="fWhTo">调至</label>
+        <select id="recTo"></select>
+      </div>
+    </div>
+    <div class="qty-row">
+      <div class="fld">
+        <label data-i18n="fCase">件数</label>
+        <div class="u"><input id="recCase" type="number" min="0" value="1"><span data-i18n="case">件</span></div>
+      </div>
+      <div class="fld">
+        <label data-i18n="fBottle">瓶数</label>
+        <div class="u"><input id="recBottle" type="number" min="0" value="0"><span data-i18n="bottle">瓶</span></div>
+      </div>
+    </div>
+    <div class="fld" id="recPriceWrap">
+      <label id="priceLabel" data-i18n="fCost">单瓶成本（元）</label>
+      <input id="recPrice" type="number" min="0" step="0.01">
+    </div>
+    <div class="fld" id="recNoteWrap">
+      <label data-i18n="fNote">备注（可选）</label>
+      <input id="recNote" type="text" data-i18n-ph="notePh" placeholder="如：到货 / 客户自提">
+    </div>
+    <div class="sum-line" id="recSum"></div>
+    <button class="btn-gold" id="recSubmit" style="padding:13px;font-size:14px" data-i18n="confirmIn">确认入库</button>
+    <div class="hint" data-i18n="recordHint">提交后 60 秒内可撤销；超时更正将生成红冲流水，原始记录保留。</div>
+  </div>
+</div>
+
+<!-- 详情 -->
+<div class="sheet" id="detailSheet">
+  <div class="grab"></div>
+  <div class="sheet-h">
+    <h3 data-i18n="detail">库存详情</h3>
+    <button class="x" data-close="detailSheet">✕</button>
+  </div>
+  <div id="detailBody"></div>
+</div>
+
+<!-- P0 弹窗 -->
+<div class="modal" id="alertModal">
+  <div class="modal-card">
+    <div class="m-top">
+      <span class="m-badge" id="p0Badge">P0 · 强提醒</span>
+      <span class="m-type" id="p0Type"></span>
+      <button class="m-close" data-close-modal>✕</button>
+    </div>
+    <div class="m-title" id="p0Title"></div>
+    <div class="m-reason" id="p0Reason"></div>
+    <div class="m-grid" id="p0Grid"></div>
+    <div class="m-note" data-i18n="disclaimer">信息仅供参考，不构成购买或投资建议。政策类预警不受免打扰限制。</div>
+    <div class="m-act">
+      <button class="primary" data-close-modal data-i18n="gotIt">我已了解</button>
+      <button class="ghost" id="p0Detail" data-i18n="viewDetail">查看详情</button>
+    </div>
+  </div>
+</div>
+
+<!-- P1 卡片 -->
+<div class="p1pop" id="p1pop">
+  <div class="hd"><span class="badge p1">P1</span><span id="p1Type"></span><span style="margin-left:auto" id="p1Time"></span></div>
+  <div class="tt" id="p1Title"></div>
+  <div class="rr" id="p1Reason"></div>
+  <div class="ac">
+    <button id="p1View" data-i18n="viewDetail">查看详情</button>
+    <button class="s" id="p1Later" data-i18n="later">稍后</button>
+    <button class="s" id="p1Mute" data-i18n="mute">不再提醒</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

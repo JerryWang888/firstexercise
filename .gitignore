@@ -2,3 +2,24 @@
 .trae-html-share-packages/
 .DS_Store
 .screenshots/
+
+# Build output & deps — keep repo lean for GitHub Pages
+**/node_modules/
+**/dist/
+**/test-results/
+**/.vite-temp/
+**/*.log
+
+# Editor/tool caches
+**/.cache/
+**/.vscode/
+**/node_modules/.pnpm-store/
+
+# Old build artifact (superseded by root index.html via chuncang/)
+chenzang/
+chuncang/
+
+# Nested / legacy repos not to publish
+chuncang-site/
+moutai-panama/
+.jiujia-preview/

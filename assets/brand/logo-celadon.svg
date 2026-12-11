@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80">
+  <defs>
+    <!-- 流沙金渐变 · 135° 斜向 -->
+    <linearGradient id="sandGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0DB7D"/>
+      <stop offset="25%" stop-color="#EACE6A"/>
+      <stop offset="50%" stop-color="#E8C36A"/>
+      <stop offset="75%" stop-color="#D4A72B"/>
+      <stop offset="100%" stop-color="#8B6914"/>
+    </linearGradient>
+    <!-- 流沙金内阴影光感 -->
+    <filter id="goldInset" x="0%" y="0%" width="100%" height="100%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="arithmetic" k1="0" k2="1" k3="-1" k4="1"/>
+    </filter>
+  </defs>
+  <!-- 方底 · 流沙金渐变 -->
+  <rect x="6" y="12" width="88" height="56" rx="14" fill="url(#sandGold)"/>
+  <!-- 方底内字 · 亮底暗字（深墨）-->
+  <text x="50" y="52" text-anchor="middle" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="34" font-weight="700" fill="#3D2C1F" letter-spacing="3">醇藏</text>
+  <!-- 右侧字标 -->
+  <text x="108" y="54" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="30" font-weight="700" fill="#3D2C1F" letter-spacing="3">醇藏</text>
+  <text x="108" y="70" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9" fill="#8B6914" letter-spacing="4">CHUNCANG · STOCK · WINE</text>
+</svg>

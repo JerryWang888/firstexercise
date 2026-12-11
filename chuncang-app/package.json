@@ -1,0 +1,22 @@
+{
+  "name": "chuncang-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "醇藏 · 库存记录与风险预警",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "vite build && node scripts/inline.mjs",
+    "test:e2e": "playwright test",
+    "verify": "npm run typecheck && npm run test && npm run build && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,63 @@
+html[data-demo="celadon"]{
+  --bg:#f3f7f5;--bg2:#eaf1ed;--bg3:#dfeae4;--bg4:#173d34;
+  --ink:#152b26;--muted:#4f6760;--dim:#647a73;
+  --line:rgba(25,74,61,.13);--line2:rgba(25,74,61,.25);
+  --gold:#087b63;--gold2:#0b8b6f;--gold3:#3b6f60;
+  --up:#c64c3c;--down:#168364;--warn:#b66a18;
+  --serif:"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  --sans:"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  --sh:0 8px 24px -18px rgba(22,63,52,.3);
+  --bar:rgba(243,247,245,.94);--tabbar:rgba(247,250,248,.96);
+  --ink-strong:#102d25;--accent-ink:#075c4a;--on-gold:#fff;
+  --bg-card-a:#fff;--bg-card-b:#f7faf8;--bg-soft-a:#fff;--bg-soft-b:#f4f8f6;
+  --bg-side-a:#edf4f0;--bg-side-b:#e7f0eb;--bg-field:#fff;--bg-field2:#f7faf8;
+  --bg-table:#fff;--bg-thead:#f0f5f2;--bg-sheet-a:#fff;--bg-sheet-b:#edf4f0;
+  --bg-modal-a:#fff;--bg-modal-b:#eef5f1;
+}
+html[data-demo="celadon"] body{background-image:radial-gradient(circle at 70% -10%,rgba(69,156,127,.08),transparent 32%)}
+html[data-demo="celadon"] .brand-mark{border-radius:12px;background:#0c765f;color:#fff;border-color:#0c765f;font-family:var(--sans);font-weight:700}
+html[data-demo="celadon"] .brand-name,html[data-demo="celadon"] .mobile-brand .n{letter-spacing:.12em;font-weight:700}
+html[data-demo="celadon"] .brand-sub{color:#52746a}
+html[data-demo="celadon"] .topbar{border-bottom-color:transparent;box-shadow:0 1px 0 var(--line)}
+html[data-demo="celadon"] .top-search input,html[data-demo="celadon"] .search-wrap input{border-radius:12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+html[data-demo="celadon"] .btn-gold{background:#087b63;border-radius:11px;box-shadow:0 7px 16px -10px rgba(8,123,99,.8)}
+html[data-demo="celadon"] .btn-ghost{color:#086852;background:#fff;border-radius:10px}
+html[data-demo="celadon"] .lang button.on{background:#dcece5;color:#075c4a}
+html[data-demo="celadon"] .summary{border-radius:12px;border-color:rgba(8,123,99,.2);background:#e2f0e9}
+html[data-demo="celadon"] .summary.p0{border-color:rgba(198,76,60,.3);background:#f8e8e4}
+html[data-demo="celadon"] .summary .go{color:#086852}
+html[data-demo="celadon"] .kpis{background:transparent;border:0;gap:12px;overflow:visible}
+html[data-demo="celadon"] .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--sh)}
+html[data-demo="celadon"] .kpi .v{font-weight:650;letter-spacing:-.03em}
+html[data-demo="celadon"] .chip{background:#fff;border-radius:9px}
+html[data-demo="celadon"] .chip.on{background:#0b7d64;border-color:#0b7d64}
+html[data-demo="celadon"] .card{border-radius:14px;background:#fff}
+html[data-demo="celadon"] .card::after{display:none}
+html[data-demo="celadon"] .table-wrap{border-radius:14px}
+html[data-demo="celadon"] tbody tr:hover{background:#f0f7f3}
+html[data-demo="celadon"] tbody tr.sel{background:#e2f1ea}
+html[data-demo="celadon"] .tag.ok{color:#0d6f57;border-color:rgba(13,111,87,.25);background:#e3f2eb}
+html[data-demo="celadon"] .tag.low{color:#a93d32;border-color:rgba(169,61,50,.24);background:#fae9e5}
+html[data-demo="celadon"] .tag.over{color:#94601b;border-color:rgba(148,96,27,.25);background:#f8eedc}
+html[data-demo="celadon"] .tag.slow{color:#566b63;border-color:rgba(86,107,99,.24);background:#edf1ef}
+html[data-demo="celadon"] .panel{background:#f8fbf9}
+html[data-demo="celadon"] .p-block{border-top-color:var(--line)}
+html[data-demo="celadon"] .ch{border-radius:10px;background:#fff}
+html[data-demo="celadon"] .ch.best{background:#e5f2ec;border-color:rgba(8,123,99,.25)}
+html[data-demo="celadon"] .mode button.on,html[data-demo="celadon"] .seg button.on,html[data-demo="celadon"] .p-block h4 .rng button.on{background:#dcece5;color:#075c4a}
+html[data-demo="celadon"] .fav-btn{color:#086852}
+html[data-demo="celadon"] .fab{background:#087b63;box-shadow:0 12px 26px -12px rgba(8,123,99,.7)}
+html[data-demo="celadon"] .seg-line button.on,html[data-demo="celadon"] .m-act .primary{background:#087b63}
+html[data-demo="celadon"] .m-badge{color:#a93d32;background:#fae9e5;border-color:rgba(169,61,50,.25)}
+html[data-demo="celadon"] .badge.p0{color:#a93d32;background:#fae9e5;border-color:rgba(169,61,50,.25)}
+html[data-demo="celadon"] .badge.p1{color:#94601b;background:#f8eedc;border-color:rgba(148,96,27,.25)}
+html[data-demo="celadon"] .badge.p2{color:#566b63;background:#edf1ef;border-color:rgba(86,107,99,.25)}
+/* V0.2：服从基底网格（顶部 KPI 通栏 + 左预警政策 / 中压缩表 / 右 360 K 线），只保留青瓷视觉皮肤 */
+@media(min-width:1200px){
+  html[data-demo="celadon"] .topbar-in{padding-left:24px;padding-right:24px}
+  html[data-demo="celadon"] .kpis{gap:12px;padding:0 24px;background:transparent;border:0;overflow:visible}
+  html[data-demo="celadon"] .kpi{border-radius:12px;background:#fff;border:1px solid var(--line);box-shadow:var(--sh)}
+  html[data-demo="celadon"] .table-wrap{margin:14px 24px 28px;border-radius:14px}
+  html[data-demo="celadon"] .panel{background:#f8fbf9}
+  html[data-demo="celadon"] .side{background:#edf4f0}
+}

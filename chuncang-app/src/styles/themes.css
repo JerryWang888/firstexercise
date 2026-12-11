@@ -1,0 +1,276 @@
+/* ========== 醇藏 · 视觉主题 ==========
+   通过 <html data-theme="ink|cellar|paper|moutai"> 切换，
+   默认 ink 即原始黑金主题，无需额外覆盖。 */
+
+/* 茅台官网风格需要思源宋体 */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+/* ---------- 夜蓝酒窖 ---------- */
+:root[data-theme="cellar"] {
+  --bg: #060f1d;
+  --bg2: #081527;
+  --bg3: #0d1c30;
+  --bg4: #122438;
+  --ink: #e6e9ef;
+  --muted: #93a6bd;
+  --dim: #67788d;
+  --line: rgba(140, 175, 220, .16);
+  --line2: rgba(140, 175, 220, .30);
+  --gold: #c9a254;
+  --gold2: #dcbe7d;
+  --gold3: #8a6d34;
+  --bg-card-a: #0f2036;
+  --bg-card-b: #0a1728;
+  --bg-soft-a: #0b1929;
+  --bg-soft-b: #081320;
+  --bg-side-a: #081426;
+  --bg-side-b: #050d18;
+  --bg-field: #0a1626;
+  --bg-field2: #0a1626;
+  --bg-table: #0a1728;
+  --bg-thead: #07101d;
+  --bg-sheet-a: #0e1f34;
+  --bg-sheet-b: #0a1626;
+  --bg-modal-a: #10223a;
+  --bg-modal-b: #0a1626;
+  --sh: 0 18px 40px -24px rgba(0, 0, 0, .95);
+  --bar: rgba(6, 15, 29, .9);
+  --tabbar: rgba(5, 13, 24, .94);
+}
+:root[data-theme="cellar"] .brand-mark {
+  background: radial-gradient(circle at 30% 20%, rgba(201, 162, 84, .22), transparent 70%);
+}
+
+/* ---------- 米纸典籍 ---------- */
+:root[data-theme="paper"] {
+  --bg: #f3ebdc;
+  --bg2: #ece2d0;
+  --bg3: #faf4e8;
+  --bg4: #fffdf7;
+  --ink: #2b2317;
+  --muted: #6d5c44;
+  --dim: #8d7c63;
+  --line: rgba(90, 68, 34, .18);
+  --line2: rgba(90, 68, 34, .32);
+  --gold: #8a6520;
+  --gold2: #a07c2e;
+  --gold3: #c2a066;
+  --up: #b03a2b;
+  --down: #2f7a55;
+  --warn: #9a6a10;
+  --ink-strong: #1d1710;
+  --accent-ink: #6b4d13;
+  --on-gold: #fffaf0;
+  --bg-card-a: #fffdf7;
+  --bg-card-b: #f7efdf;
+  --bg-soft-a: #faf4e8;
+  --bg-soft-b: #f3ead9;
+  --bg-side-a: #efe5d3;
+  --bg-side-b: #e8dcc6;
+  --bg-field: #fffdf7;
+  --bg-field2: #fffdf7;
+  --bg-table: #fffdf7;
+  --bg-thead: #f0e6d4;
+  --bg-sheet-a: #fffdf7;
+  --bg-sheet-b: #f4ecdd;
+  --bg-modal-a: #fffdf7;
+  --bg-modal-b: #f6eedf;
+  --sh: 0 14px 30px -22px rgba(70, 52, 24, .55);
+  --bar: rgba(243, 235, 220, .92);
+  --tabbar: rgba(240, 232, 218, .95);
+}
+:root[data-theme="paper"] .brand-mark {
+  background: radial-gradient(circle at 30% 20%, rgba(138, 101, 32, .14), transparent 70%);
+}
+:root[data-theme="paper"] .card,
+:root[data-theme="paper"] .alert-card,
+:root[data-theme="paper"] .mkt,
+:root[data-theme="paper"] .kpi {
+  box-shadow: 0 12px 26px -22px rgba(70, 52, 24, .5);
+}
+:root[data-theme="paper"] .modal {
+  background: rgba(43, 35, 23, .45);
+}
+:root[data-theme="paper"] .modal-card {
+  box-shadow: 0 26px 60px -20px rgba(70, 52, 24, .5), 0 0 0 1px rgba(176, 58, 43, .08) inset;
+}
+:root[data-theme="paper"] .sheet {
+  box-shadow: 0 -16px 44px -20px rgba(70, 52, 24, .4);
+}
+:root[data-theme="paper"] .toast {
+  box-shadow: 0 16px 34px -18px rgba(70, 52, 24, .5);
+}
+:root[data-theme="paper"] ::selection {
+  background: var(--gold);
+  color: #fffaf0;
+}
+:root[data-theme="paper"] .tag.low { color: #9c2f22; border-color: rgba(176, 58, 43, .4); background: rgba(176, 58, 43, .08); }
+:root[data-theme="paper"] .tag.over { color: #7d5508; border-color: rgba(154, 106, 16, .4); background: rgba(154, 106, 16, .09); }
+:root[data-theme="paper"] .tag.slow { color: #6d5c44; border-color: rgba(90, 68, 34, .3); background: rgba(90, 68, 34, .06); }
+:root[data-theme="paper"] .tag.ok { color: #27664a; border-color: rgba(47, 122, 85, .35); background: rgba(47, 122, 85, .08); }
+:root[data-theme="paper"] .badge.p0 { color: #9c2f22; border-color: rgba(176, 58, 43, .45); background: rgba(176, 58, 43, .1); }
+:root[data-theme="paper"] .badge.p1 { color: #7d5508; border-color: rgba(154, 106, 16, .45); background: rgba(154, 106, 16, .1); }
+:root[data-theme="paper"] .badge.p2 { color: #6d5c44; border-color: rgba(90, 68, 34, .35); background: rgba(90, 68, 34, .07); }
+:root[data-theme="paper"] .flow .ty.in { color: #27664a; }
+:root[data-theme="paper"] .flow .ty.out { color: #9c2f22; }
+:root[data-theme="paper"] .flow .ty.mv { color: #7d5508; }
+:root[data-theme="paper"] .flow .ty.ck { color: #6d5c44; }
+:root[data-theme="paper"] .ch .lo { color: #27664a; border-color: rgba(47, 122, 85, .4); }
+:root[data-theme="paper"] .m-badge { color: #9c2f22; background: rgba(176, 58, 43, .1); border-color: rgba(176, 58, 43, .45); }
+:root[data-theme="paper"] .modal-card { border-color: rgba(138, 101, 32, .4); }
+
+/* ============================================================
+   ---------- 茅台官网风格 · 参考 moutaichina.com ----------
+   白底 + 暗金 #78552B + 茅台红 #A31621 + 思源宋体
+   ============================================================ */
+:root[data-theme="moutai"] {
+  /* 背景：纯白→米纸交替，茅台官网的书卷气 */
+  --bg: #FAFAFA;
+  --bg2: #F7F4EE;   /* 米纸 */
+  --bg3: #FAF7F1;
+  --bg4: #FFFFFF;
+  /* 文字层级 */
+  --ink: #333333;            /* 主文字 rgb(51,51,51) 茅台官网 */
+  --ink-strong: #1A1A1A;
+  --muted: #666666;          /* 次文字 */
+  --dim: #999999;            /* 辅助/占位 */
+  /* 分割线 —— 柔米色，茅台官网 .header border */
+  --line: rgba(120, 85, 43, .12);
+  --line2: rgba(120, 85, 43, .24);
+  /* 金色系 —— 取自 moutaichina.com rgb(120,85,43) */
+  --gold: #78552B;           /* 主暗金，茅台官网标题色 */
+  --gold2: #A67C3A;          /* 中金色 */
+  --gold3: #C9A254;          /* 亮金，点缀/高亮 */
+  /* 状态色 */
+  --up: #A31621;             /* 茅台红，用于风险/下跌 */
+  --down: #3A8C69;           /* 深绿，安全/上涨 */
+  --warn: #B8862F;           /* 琥珀黄，警告 */
+  /* 字体 —— 替换为思源宋体 */
+  --serif: "Noto Serif SC", "SourceHanSerifCN-SemiBold", "Songti SC", serif;
+  --sans: "Noto Sans SC", "PingFang SC", "Helvetica Neue", sans-serif;
+  /* 阴影 —— 暖金柔和 */
+  --sh: 0 14px 32px -24px rgba(120, 85, 43, .45);
+  /* 底部 bar / tabbar —— 茅台官网的毛玻璃导航色 */
+  --bar: rgba(250, 250, 250, .88);
+  --tabbar: rgba(250, 250, 250, .94);
+  --ink-strong: #1A1A1A;
+  --accent-ink: #78552B;
+  --on-gold: #FFFFFF;
+  /* 卡片/面板背景 */
+  --bg-card-a: #FFFFFF;
+  --bg-card-b: #FAF7F1;
+  --bg-soft-a: #FAF7F1;
+  --bg-soft-b: #F5F1E8;
+  --bg-side-a: #F7F4EE;
+  --bg-side-b: #F0EADC;
+  --bg-field: #FFFFFF;
+  --bg-field2: #FAF7F1;
+  --bg-table: #FFFFFF;
+  --bg-thead: #F7F4EE;
+  --bg-sheet-a: #FFFFFF;
+  --bg-sheet-b: #FAF7F1;
+  --bg-modal-a: #FFFFFF;
+  --bg-modal-b: #FAF7F1;
+}
+
+/* --- moutai 主题下的组件级覆盖 --- */
+:root[data-theme="moutai"] .brand-mark {
+  background: radial-gradient(circle at 30% 20%, rgba(120, 85, 43, .12), transparent 70%);
+}
+:root[data-theme="moutai"] .card,
+:root[data-theme="moutai"] .alert-card,
+:root[data-theme="moutai"] .mkt,
+:root[data-theme="moutai"] .kpi {
+  box-shadow:
+    0 1px 3px rgba(120, 85, 43, .05),
+    0 10px 24px -18px rgba(120, 85, 43, .35);
+  border: 1px solid rgba(120, 85, 43, .08);
+}
+:root[data-theme="moutai"] .modal {
+  background: rgba(26, 26, 26, .4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+:root[data-theme="moutai"] .modal-card {
+  border-color: rgba(120, 85, 43, .2);
+  box-shadow:
+    0 0 0 1px rgba(163, 22, 33, .06) inset,
+    0 26px 60px -20px rgba(120, 85, 43, .5);
+}
+:root[data-theme="moutai"] .sheet {
+  box-shadow: 0 -16px 44px -20px rgba(120, 85, 43, .4);
+}
+:root[data-theme="moutai"] .toast {
+  box-shadow: 0 16px 34px -18px rgba(120, 85, 43, .45);
+}
+:root[data-theme="moutai"] ::selection {
+  background: var(--gold);
+  color: #FFFFFF;
+}
+
+/* --- 状态 Tag --- */
+:root[data-theme="moutai"] .tag.low {
+  color: #8B1F26; border-color: rgba(163, 22, 33, .35);
+  background: rgba(163, 22, 33, .08);
+}
+:root[data-theme="moutai"] .tag.over {
+  color: #7D5508; border-color: rgba(184, 134, 47, .4);
+  background: rgba(184, 134, 47, .1);
+}
+:root[data-theme="moutai"] .tag.slow {
+  color: #666666; border-color: rgba(120, 85, 43, .2);
+  background: rgba(120, 85, 43, .06);
+}
+:root[data-theme="moutai"] .tag.ok {
+  color: #2A6B4C; border-color: rgba(58, 140, 105, .35);
+  background: rgba(58, 140, 105, .09);
+}
+
+/* --- 严重级 Badge --- */
+:root[data-theme="moutai"] .badge.p0 {
+  color: #8B1F26; border-color: rgba(163, 22, 33, .4);
+  background: rgba(163, 22, 33, .12);
+}
+:root[data-theme="moutai"] .badge.p1 {
+  color: #7D5508; border-color: rgba(184, 134, 47, .4);
+  background: rgba(184, 134, 47, .12);
+}
+:root[data-theme="moutai"] .badge.p2 {
+  color: #666666; border-color: rgba(120, 85, 43, .25);
+  background: rgba(120, 85, 43, .07);
+}
+
+/* --- 流水类型 --- */
+:root[data-theme="moutai"] .flow .ty.in  { color: #2A6B4C; }
+:root[data-theme="moutai"] .flow .ty.out { color: #8B1F26; }
+:root[data-theme="moutai"] .flow .ty.mv  { color: #7D5508; }
+:root[data-theme="moutai"] .flow .ty.ck  { color: #666666; }
+
+/* --- 其他组件 --- */
+:root[data-theme="moutai"] .ch .lo {
+  color: #2A6B4C; border-color: rgba(58, 140, 105, .4);
+}
+:root[data-theme="moutai"] .m-badge {
+  color: #8B1F26; background: rgba(163, 22, 33, .1);
+  border-color: rgba(163, 22, 33, .4);
+}
+:root[data-theme="moutai"] .gold { color: var(--gold); }
+:root[data-theme="moutai"] .serif {
+  font-family: var(--serif);
+  letter-spacing: 0.02em;
+}
+
+/* --- 导航 / tabbar 毛玻璃 —— 对齐茅台官网 header --- */
+:root[data-theme="moutai"] .nav-bar,
+:root[data-theme="moutai"] [class*="nav"],
+:root[data-theme="moutai"] [class*="tabbar"],
+:root[data-theme="moutai"] .bottom-bar {
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+}
+:root[data-theme="moutai"] .nav-bar {
+  border-bottom: 1px solid rgba(120, 85, 43, .12);
+}
+:root[data-theme="moutai"] .bottom-bar {
+  border-top: 1px solid rgba(120, 85, 43, .12);
+}

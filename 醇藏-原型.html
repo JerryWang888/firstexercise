@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html data-theme="moutai" lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<title>醇藏 · 库存与风险预警</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0907; --bg2:#120d08; --bg3:#19130c; --bg4:#1f1810;
+  --ink:#f2e8d5; --muted:#a8967c; --dim:#7d6d57;
+  --line:rgba(201,162,84,.16); --line2:rgba(201,162,84,.30);
+  --gold:#c9a254; --gold2:#d8b873; --gold3:#8a6d34;
+  --up:#e15a4b; --down:#4ea87a; --warn:#d9a93c;
+  --serif:"Songti SC","STSong","STZhongsong","SimSun",serif;
+  --sans:"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  --sh:0 18px 40px -24px rgba(0,0,0,.95);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+[hidden]{display:none!important}
+::selection{background:var(--gold);color:#14100a}
+button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select,textarea{font-family:inherit;color:inherit}
+svg{display:block}
+.app{display:flex;min-height:100vh;max-width:1440px;margin:0 auto}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.serif{font-family:var(--serif)}
+.gold{color:var(--gold)}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--dim)}
+.mono{font-variant-numeric:tabular-nums}
+.ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 侧栏 ---------- */
+.side{width:252px;flex:0 0 252px;border-right:1px solid var(--line);background:linear-gradient(180deg,#0d0a07,#0a0806);padding:22px 16px 18px;position:sticky;top:0;height:100vh;overflow-y:auto;display:none}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 20px;border-bottom:1px solid var(--line)}
+.brand-mark{width:36px;height:36px;border:1px solid var(--line2);border-radius:9px;display:grid;place-items:center;font-family:var(--serif);font-size:18px;color:var(--gold);background:radial-gradient(circle at 30% 20%,rgba(201,162,84,.22),transparent 70%)}
+.brand-name{font-family:var(--serif);font-size:20px;letter-spacing:.22em;line-height:1.1}
+.brand-sub{font-size:9px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase;margin-top:3px}
+.side-title{font-size:10px;letter-spacing:.24em;color:var(--dim);margin:20px 6px 10px;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.side-title b{color:var(--gold);font-weight:500;letter-spacing:.06em}
+.side-alert{display:flex;gap:9px;padding:10px;border-radius:9px;border:1px solid transparent;margin-bottom:5px;cursor:pointer;transition:.2s}
+.side-alert:hover{background:rgba(201,162,84,.07);border-color:var(--line)}
+.side-alert .bar{width:3px;border-radius:2px;background:var(--dim);flex:0 0 3px;align-self:stretch}
+.side-alert.p0 .bar{background:var(--up)} .side-alert.p1 .bar{background:var(--warn)} .side-alert.p2 .bar{background:var(--dim)}
+.side-alert .t{font-size:12.5px;line-height:1.45}
+.side-alert .m{font-size:10px;color:var(--dim);margin-top:2px;letter-spacing:.04em}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;font-size:13px;color:var(--muted);cursor:pointer;transition:.18s;border:1px solid transparent}
+.nav-item:hover{color:var(--ink);background:rgba(201,162,84,.06)}
+.nav-item.on{color:var(--gold);background:rgba(201,162,84,.10);border-color:var(--line)}
+.nav-item .n{margin-left:auto;font-size:11px;color:var(--dim)}
+.policy{border-left:1px solid var(--line);margin-left:12px;padding:2px 0 2px 14px}
+.policy div{position:relative;font-size:11px;color:var(--muted);padding:6px 0;line-height:1.5}
+.policy div::before{content:"";position:absolute;left:-17.5px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--gold3);border:1px solid var(--bg)}
+.policy span{display:block;font-size:9.5px;color:var(--dim);letter-spacing:.06em}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:40;background:rgba(11,9,7,.88);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.topbar-in{display:flex;align-items:center;gap:12px;padding:12px 16px;max-width:100%}
+.mobile-brand{display:flex;flex-direction:column;line-height:1.05}
+.mobile-brand .n{font-family:var(--serif);font-size:19px;letter-spacing:.2em}
+.mobile-brand .s{font-size:8.5px;letter-spacing:.28em;color:var(--dim);margin-top:4px;text-transform:uppercase}
+.spacer{flex:1}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:0 0 auto}
+.lang button{padding:5px 10px;font-size:10.5px;letter-spacing:.1em;color:var(--dim);transition:.2s}
+.lang button.on{background:linear-gradient(180deg,var(--gold2),#b88f3e);color:#17120a;font-weight:600}
+.icon-btn{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);transition:.2s;flex:0 0 auto}
+.icon-btn:hover{color:var(--gold);border-color:var(--line2)}
+.icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6}
+.top-search{display:none;flex:1;max-width:320px;position:relative}
+.top-search input{width:100%;background:#150f09;border:1px solid var(--line);border-radius:9px;padding:8px 12px 8px 32px;font-size:12.5px;outline:none;color:var(--ink)}
+.top-search input:focus{border-color:var(--line2)}
+.top-search svg{position:absolute;left:10px;top:9px;width:14px;height:14px;stroke:var(--dim);fill:none;stroke-width:1.7}
+.btn-gold{background:linear-gradient(180deg,var(--gold2),#b8903f);color:#1a1409;font-weight:700;border-radius:9px;padding:9px 16px;font-size:12.5px;letter-spacing:.06em;box-shadow:0 8px 20px -10px rgba(201,162,84,.6);transition:.2s;white-space:nowrap}
+.btn-gold:hover{filter:brightness(1.08)}
+.btn-ghost{border:1px solid var(--line2);color:var(--gold);border-radius:9px;padding:8px 13px;font-size:12px;transition:.2s;white-space:nowrap}
+.btn-ghost:hover{background:rgba(201,162,84,.10)}
+#deskTools{display:none}
+@media (min-width:1200px){ #deskTools{display:flex} }
+
+/* ---------- 风险摘要 ---------- */
+.summary{margin:12px 16px 0;padding:11px 14px;border-radius:11px;border:1px solid rgba(217,169,60,.28);background:linear-gradient(90deg,rgba(217,169,60,.12),rgba(201,162,84,.04));display:flex;align-items:center;gap:10px;cursor:pointer;transition:.2s}
+.summary.p0{border-color:rgba(225,90,75,.42);background:linear-gradient(90deg,rgba(225,90,75,.20),rgba(201,162,84,.07))}
+.summary:hover{filter:brightness(1.12)}
+.summary .dot{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 4px rgba(225,90,75,.14);flex:0 0 auto}
+.summary .txt{font-size:12.5px;letter-spacing:.02em}
+.summary .txt b{color:#f6d9a0;font-weight:600}
+.summary .go{margin-left:auto;font-size:11px;color:var(--gold);white-space:nowrap}
+
+/* ---------- KPI ---------- */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:12px 16px 0}
+.kpi{background:linear-gradient(180deg,#17110b,#100c08);padding:12px 14px}
+.kpi label{font-size:9.5px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
+.kpi .v{font-family:var(--serif);font-size:22px;line-height:1.25;margin-top:3px;letter-spacing:.02em}
+.kpi .v small{font-family:var(--sans);font-size:10px;color:var(--dim);margin-left:3px;letter-spacing:0}
+.kpi .v.hot{color:var(--up)}
+
+/* ---------- 筛选 ---------- */
+.filters{display:flex;align-items:center;gap:8px;padding:14px 16px 6px;overflow-x:auto;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);color:var(--muted);font-size:11.5px;padding:6px 12px;border-radius:999px;white-space:nowrap;transition:.2s;flex:0 0 auto}
+.chip.on{color:#17120a;background:linear-gradient(180deg,var(--gold2),#b88f3e);border-color:var(--gold2);font-weight:600}
+.chip .c{opacity:.6;margin-left:3px}
+
+/* ---------- 手机库存卡片 ---------- */
+.stock-list{padding:6px 16px 120px;display:flex;flex-direction:column;gap:10px}
+.card{background:linear-gradient(165deg,#19130c,#120d08 72%);border:1px solid var(--line);border-radius:13px;padding:14px 14px 12px;position:relative;overflow:hidden;transition:.22s;cursor:pointer}
+.card:hover{border-color:var(--line2);transform:translateY(-1px)}
+.card::after{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(216,184,115,.35),transparent)}
+.card-top{display:flex;align-items:flex-start;gap:8px}
+.c-name{font-family:var(--serif);font-size:16.5px;letter-spacing:.05em;line-height:1.3}
+.c-sub{font-size:10px;color:var(--dim);margin-top:3px;letter-spacing:.05em}
+.tag{font-size:9.5px;padding:2px 7px;border-radius:4px;border:1px solid;letter-spacing:.06em;white-space:nowrap;flex:0 0 auto}
+.tag.low{color:#f08a7d;border-color:rgba(225,90,75,.45);background:rgba(225,90,75,.10)}
+.tag.over{color:#e8c46a;border-color:rgba(217,169,60,.45);background:rgba(217,169,60,.10)}
+.tag.slow{color:#a99a86;border-color:rgba(168,150,124,.35);background:rgba(168,150,124,.08)}
+.tag.ok{color:#7fc4a0;border-color:rgba(78,168,122,.35);background:rgba(78,168,122,.08)}
+.c-qty{display:flex;align-items:baseline;gap:6px;margin-top:11px}
+.c-qty .big{font-family:var(--serif);font-size:25px;color:#f6ecd8;line-height:1}
+.c-qty .unit{font-size:10.5px;color:var(--dim)}
+.c-qty .spark{margin-left:auto;width:78px;height:30px;opacity:.9}
+.c-foot{display:flex;gap:14px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(201,162,84,.09);font-size:10.5px;color:var(--dim)}
+.c-foot b{color:var(--ink);font-weight:500;font-family:var(--serif);font-size:13px;letter-spacing:.02em}
+.c-foot .pl{margin-left:auto;font-family:var(--serif);font-size:13px}
+
+/* ---------- 桌面表格 ---------- */
+.table-wrap{display:none;margin:14px 22px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#100c08}
+table{width:100%;border-collapse:collapse}
+thead th{font-size:10px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);background:#0e0a07;white-space:nowrap;cursor:pointer;user-select:none;font-weight:500}
+thead th:hover{color:var(--gold)}
+thead th.r{text-align:right}
+tbody td{padding:11px 12px;border-bottom:1px solid rgba(201,162,84,.07);font-size:12.5px;vertical-align:middle}
+tbody tr{cursor:pointer;transition:.15s}
+tbody tr:hover{background:rgba(201,162,84,.055)}
+tbody tr.sel{background:rgba(201,162,84,.10)}
+tbody tr:last-child td{border-bottom:0}
+td.r{text-align:right;font-variant-numeric:tabular-nums}
+.t-name{font-family:var(--serif);font-size:13.5px;letter-spacing:.03em}
+.t-sub{font-size:10px;color:var(--dim);margin-top:2px}
+.chk{width:14px;height:14px;accent-color:#c9a254;cursor:pointer}
+.tbl-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mode{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mode button{font-size:11px;padding:6px 11px;color:var(--dim)}
+.mode button.on{background:rgba(201,162,84,.16);color:var(--gold)}
+
+/* ---------- 预警页 ---------- */
+.view{padding-bottom:96px}
+.page-head{padding:18px 16px 4px;display:flex;align-items:baseline;gap:10px}
+.page-head h1{font-family:var(--serif);font-size:20px;letter-spacing:.12em;font-weight:600}
+.page-head span{font-size:10.5px;color:var(--dim)}
+.seg{display:flex;gap:0;margin:12px 16px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:fit-content}
+.seg button{font-size:11.5px;padding:6px 14px;color:var(--dim)}
+.seg button.on{background:rgba(201,162,84,.16);color:var(--gold)}
+.alert-group{margin:18px 16px 0}
+.group-t{display:flex;align-items:center;gap:8px;font-size:10.5px;letter-spacing:.18em;color:var(--dim);margin-bottom:8px}
+.group-t::after{content:"";flex:1;height:1px;background:var(--line)}
+.alert-card{border:1px solid var(--line);border-left:2px solid var(--dim);border-radius:10px;background:linear-gradient(165deg,#17110b,#110c08);padding:13px 14px;margin-bottom:9px;transition:.2s}
+.alert-card.p0{border-left-color:var(--up)}
+.alert-card.p1{border-left-color:var(--warn)}
+.alert-card.p2{border-left-color:var(--gold3)}
+.alert-card:hover{border-color:var(--line2);border-left-color:var(--gold)}
+.a-head{display:flex;align-items:center;gap:8px}
+.badge{font-size:9.5px;font-weight:700;letter-spacing:.08em;padding:2px 6px;border-radius:4px;border:1px solid}
+.badge.p0{color:#ff9c8f;border-color:rgba(225,90,75,.5);background:rgba(225,90,75,.14)}
+.badge.p1{color:#f0cf86;border-color:rgba(217,169,60,.5);background:rgba(217,169,60,.12)}
+.badge.p2{color:#bfae96;border-color:rgba(168,150,124,.4);background:rgba(168,150,124,.09)}
+.a-title{font-size:13.5px;letter-spacing:.02em;font-weight:500}
+.a-time{margin-left:auto;font-size:9.5px;color:var(--dim);white-space:nowrap}
+.a-reason{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.6}
+.a-reason b{color:#f0d9a8;font-weight:500}
+.a-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:9.5px;color:var(--dim)}
+.a-meta span{border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.a-act{display:flex;gap:8px;margin-top:11px;align-items:center}
+.a-act button{font-size:11px;color:var(--gold);border:1px solid var(--line2);border-radius:6px;padding:5px 11px}
+.a-act button.mute{color:var(--dim);border-color:transparent}
+.a-done{font-size:10.5px;color:var(--dim);margin-left:auto}
+
+/* ---------- 行情 ---------- */
+.search-wrap{margin:14px 16px 0;position:relative}
+.search-wrap input{width:100%;background:#150f09;border:1px solid var(--line);border-radius:10px;padding:11px 14px 11px 36px;font-size:13px;outline:none}
+.search-wrap input:focus{border-color:var(--line2)}
+.search-wrap svg{position:absolute;left:12px;top:12px;width:15px;height:15px;stroke:var(--dim);fill:none;stroke-width:1.7}
+.mkt-list{padding:6px 16px 110px;display:flex;flex-direction:column;gap:9px}
+.mkt{display:flex;align-items:center;gap:12px;padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:linear-gradient(165deg,#18120b,#110c08);cursor:pointer;transition:.2s}
+.mkt:hover{border-color:var(--line2)}
+.mkt .info{min-width:0;flex:1}
+.mkt .nm{font-family:var(--serif);font-size:14px;letter-spacing:.03em}
+.mkt .mt{font-size:9.5px;color:var(--dim);margin-top:2px}
+.mkt .px{text-align:right}
+.mkt .px .p{font-family:var(--serif);font-size:17px;line-height:1.2}
+.mkt .px .ch{font-size:10.5px;margin-top:2px}
+
+/* ---------- 详情 / 面板 ---------- */
+.panel{display:none;width:340px;flex:0 0 340px;border-left:1px solid var(--line);background:linear-gradient(180deg,#0d0a07,#0a0806);position:sticky;top:0;height:100vh;overflow-y:auto}
+.panel-in{padding:18px 16px 30px}
+.p-title{font-family:var(--serif);font-size:17px;letter-spacing:.04em;line-height:1.35}
+.p-sub{font-size:10px;color:var(--dim);margin-top:3px;letter-spacing:.05em}
+.p-block{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.p-block h4{font-size:9.5px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin-bottom:9px;display:flex;align-items:center;gap:8px}
+.p-block h4 .rng{margin-left:auto;display:flex;gap:2px}
+.p-block h4 .rng button{font-size:9.5px;padding:2px 6px;border-radius:3px;color:var(--dim);letter-spacing:0}
+.p-block h4 .rng button.on{background:rgba(201,162,84,.16);color:var(--gold)}
+.p-rows{display:flex;flex-direction:column;gap:6px}
+.p-row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.p-row b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+.flow{display:flex;gap:9px;padding:8px 0;border-bottom:1px dashed rgba(201,162,84,.10);font-size:11px}
+.flow:last-child{border-bottom:0}
+.flow .ty{width:34px;flex:0 0 34px;font-size:9.5px;padding-top:1px}
+.flow .ty.in{color:#7fc4a0} .flow .ty.out{color:#f08a7d} .flow .ty.mv{color:#e8c46a} .flow .ty.ck{color:#bfae96}
+.flow .ds{flex:1;min-width:0}
+.flow .ds .n{color:var(--ink);font-size:11.5px}
+.flow .ds .s{font-size:9.5px;color:var(--dim);margin-top:1px}
+.flow .qty{font-family:var(--serif);font-size:12px;white-space:nowrap}
+.ch{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:6px;display:flex;align-items:center;gap:8px;font-size:11.5px}
+.ch .ty{color:var(--muted)}
+.ch .lo{font-size:9px;padding:1px 4px;border:1px solid rgba(78,168,122,.4);color:#7fc4a0;border-radius:3px}
+.ch .pr{margin-left:auto;font-family:var(--serif);font-size:13px}
+.ch.best{border-color:rgba(201,162,84,.45);background:rgba(201,162,84,.06)}
+.compare-row{display:grid;grid-template-columns:1fr auto auto;gap:6px;font-size:11px;padding:7px 0;border-bottom:1px solid rgba(201,162,84,.08);align-items:center}
+.compare-row span:last-child{font-family:var(--serif);font-size:12px}
+
+/* ---------- 底部导航 / FAB ---------- */
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:60;display:grid;grid-template-columns:repeat(3,1fr);background:rgba(10,8,6,.94);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;color:var(--dim);font-size:9.5px;letter-spacing:.1em;position:relative}
+.tab.on{color:var(--gold)}
+.tab svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6}
+.tab .bdg{position:absolute;top:5px;right:calc(50% - 20px);min-width:14px;height:14px;border-radius:7px;background:var(--up);color:#fff;font-size:8.5px;display:grid;place-items:center;padding:0 3px;letter-spacing:0}
+.fab{position:fixed;right:18px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:61;display:flex;align-items:center;gap:7px;padding:13px 19px;border-radius:999px;background:linear-gradient(160deg,var(--gold2),#b0863a);color:#17120a;font-weight:700;font-size:13px;letter-spacing:.05em;box-shadow:0 14px 30px -10px rgba(201,162,84,.55),0 0 0 1px rgba(255,235,180,.18) inset;transition:opacity .2s ease,transform .2s ease}
+.fab svg{width:16px;height:16px;stroke:#17120a;fill:none;stroke-width:2.2}
+
+/* ---------- 遮罩 / 弹窗 / 抽屉 ---------- */
+.backdrop{position:fixed;inset:0;background:rgba(5,4,3,.72);backdrop-filter:blur(3px);z-index:70;opacity:0;pointer-events:none;transition:.25s}
+.backdrop.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:80;background:linear-gradient(180deg,#1a140d,#0f0b07);border-top:1px solid var(--line2);border-radius:18px 18px 0 0;max-height:90vh;overflow-y:auto;transform:translateY(102%);transition:transform .28s cubic-bezier(.32,.72,0,1);padding:8px 16px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px rgba(0,0,0,.7)}
+.sheet.on{transform:translateY(0)}
+.grab{width:38px;height:4px;border-radius:2px;background:rgba(201,162,84,.28);margin:4px auto 10px}
+.sheet-h{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sheet-h h3{font-family:var(--serif);font-size:17px;letter-spacing:.08em;font-weight:600}
+.sheet-h .x{margin-left:auto;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--dim);font-size:15px}
+.form{margin-top:14px;display:flex;flex-direction:column;gap:12px}
+.fld label{display:block;font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:5px}
+.fld select,.fld input,.fld textarea{width:100%;background:#140f09;border:1px solid var(--line);border-radius:8px;padding:10px 11px;font-size:13px;outline:none;color:var(--ink);appearance:none}
+.fld select:focus,.fld input:focus,.fld textarea:focus{border-color:var(--line2)}
+.qty-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qty-row .u{position:relative}
+.qty-row .u span{position:absolute;right:10px;top:11px;font-size:10px;color:var(--dim)}
+.seg-line{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;border:1px solid var(--line);border-radius:9px;padding:3px;background:#120d08}
+.seg-line button{font-size:11.5px;padding:8px 2px;border-radius:6px;color:var(--muted);transition:.18s}
+.seg-line button.on{background:linear-gradient(180deg,rgba(216,184,115,.9),rgba(184,143,62,.9));color:#17120a;font-weight:700}
+.hint{font-size:10px;color:var(--dim);line-height:1.5}
+.sum-line{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);padding:8px 10px;background:rgba(201,162,84,.06);border:1px solid var(--line);border-radius:7px}
+.sum-line b{font-family:var(--serif);color:#f0d9a8;font-weight:600}
+
+/* P0 modal */
+.modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;opacity:0;pointer-events:none;transition:.25s}
+.modal.on{opacity:1;pointer-events:auto}
+.modal-card{width:100%;max-width:430px;background:linear-gradient(170deg,#1b1410,#100b07);border:1px solid rgba(201,162,84,.45);border-radius:16px;padding:20px;box-shadow:0 30px 80px rgba(0,0,0,.8),0 0 0 1px rgba(225,90,75,.10) inset;transform:translateY(8px) scale(.98);transition:.25s}
+.modal.on .modal-card{transform:none}
+.m-top{display:flex;align-items:center;gap:8px}
+.m-badge{font-size:10px;font-weight:700;letter-spacing:.1em;padding:3px 8px;border-radius:5px;background:rgba(225,90,75,.16);border:1px solid rgba(225,90,75,.5);color:#ff9c8f}
+.m-type{font-size:10px;color:var(--dim);letter-spacing:.14em}
+.m-close{margin-left:auto;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--dim)}
+.m-title{font-family:var(--serif);font-size:20px;line-height:1.35;margin-top:14px;letter-spacing:.03em}
+.m-reason{font-size:12.5px;color:var(--muted);line-height:1.7;margin-top:9px}
+.m-reason b{color:#f4d79f}
+.m-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:13px}
+.m-grid div{background:#140f0a;padding:8px 10px}
+.m-grid label{display:block;font-size:9px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.m-grid span{font-size:11.5px;color:var(--ink);display:block;margin-top:2px}
+.m-note{font-size:9.5px;color:var(--dim);margin-top:11px;line-height:1.5}
+.m-act{display:flex;gap:8px;margin-top:15px}
+.m-act .primary{flex:1;background:linear-gradient(180deg,var(--gold2),#b8903f);color:#17120a;font-weight:700;border-radius:9px;padding:11px;font-size:13px}
+.m-act .ghost{border:1px solid var(--line2);color:var(--muted);border-radius:9px;padding:11px 14px;font-size:12px}
+
+/* P1 card */
+.p1pop{position:fixed;right:12px;left:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:85;background:linear-gradient(165deg,#1b1510,#100b07);border:1px solid rgba(217,169,60,.4);border-radius:13px;padding:14px;box-shadow:0 20px 50px rgba(0,0,0,.75);transform:translateY(calc(100% + 96px));transition:transform .3s cubic-bezier(.32,.72,0,1)}
+body:has(.p1pop.on) .fab{opacity:0;pointer-events:none;transform:translateY(12px)}
+body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
+.p1pop.on{transform:translateY(0)}
+.p1pop .hd{display:flex;align-items:center;gap:7px;font-size:9.5px;color:var(--dim);letter-spacing:.14em}
+.p1pop .tt{font-size:13.5px;font-family:var(--serif);margin-top:7px;letter-spacing:.03em}
+.p1pop .rr{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.55}
+.p1pop .ac{display:flex;gap:8px;margin-top:10px}
+.p1pop .ac button{font-size:11px;padding:6px 12px;border-radius:7px;border:1px solid var(--line2);color:var(--gold)}
+.p1pop .ac button.s{color:var(--dim);border-color:transparent}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:95;background:#241b11;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:12px;font-size:11.5px;box-shadow:0 18px 40px rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:.25s;white-space:normal;line-height:1.45;max-width:calc(100vw - 28px)}
+.fav-btn{font-size:9.5px;letter-spacing:.08em;border:1px solid var(--line2);color:var(--gold);border-radius:999px;padding:3px 9px;margin-left:6px;vertical-align:2px}
+.fav-btn.on{background:rgba(201,162,84,.16)}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{color:var(--gold);font-size:11px;border:1px solid var(--line2);border-radius:5px;padding:3px 8px}
+
+.empty{padding:44px 20px;text-align:center;color:var(--dim);font-size:12px}
+.empty b{display:block;font-family:var(--serif);font-size:15px;color:var(--muted);margin-bottom:6px}
+
+/* ---------- 平板 ---------- */
+@media (min-width:768px){
+  .side{display:none}
+  .panel{display:block}
+  .tabbar,.fab{display:none}
+  .summary{margin:16px 22px 0}
+  .kpis{margin:16px 22px 0;grid-template-columns:repeat(4,1fr)}
+  .filters{padding:16px 22px 4px}
+  .stock-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:12px 22px 40px}
+  .page-head{padding:20px 22px 4px}
+  .alert-group,#view-alert .seg,.search-wrap,.mkt-list{margin-left:22px;margin-right:22px}
+  .mkt-list{padding-left:0;padding-right:0;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .mobile-brand{display:none}
+  .topbar-in{padding:12px 22px;gap:14px}
+  .top-search{display:block}
+  .modal-card{max-width:520px}
+  .p1pop{left:auto;right:20px;bottom:20px;width:360px}
+  .toast{bottom:24px}
+  .view{padding-bottom:40px}
+  .topbar .btn-gold{display:none}
+}
+/* ---------- 电脑 ---------- */
+@media (min-width:1200px){
+  .side{display:block}
+  .panel{display:block}
+  .topbar .btn-gold{display:inline-block}
+  .summary{margin:18px 24px 0}
+  .kpis{margin:14px 24px 0}
+  .table-wrap{display:block;margin:14px 24px 0}
+  .table-wrap.cards-mode{display:none}
+  .stock-list{display:none}
+  .filters{padding:14px 24px 2px}
+  .mkt-list{grid-template-columns:repeat(3,1fr);margin:0 24px;padding:6px 0 40px}
+  .page-head{padding:20px 24px 4px}
+}
+@media (max-width:374px){ .c-name{font-size:15px} .kpi .v{font-size:20px} }
+:root[data-theme="moutai"] {
+  
+  --bg: #FAFAFA;
+  --bg2: #F7F4EE;   
+  --bg3: #FAF7F1;
+  --bg4: #FFFFFF;
+  
+  --ink: #333333;            
+  --ink-strong: #1A1A1A;
+  --muted: #666666;          
+  --dim: #999999;            
+  
+  --line: rgba(120, 85, 43, .12);
+  --line2: rgba(120, 85, 43, .24);
+  
+  --gold: #78552B;           
+  --gold2: #A67C3A;          
+  --gold3: #C9A254;          
+  
+  --up: #A31621;             
+  --down: #3A8C69;           
+  --warn: #B8862F;           
+  
+  --serif: "Noto Serif SC", "SourceHanSerifCN-SemiBold", "Songti SC", serif;
+  --sans: "Noto Sans SC", "PingFang SC", "Helvetica Neue", sans-serif;
+  
+  --sh: 0 14px 32px -24px rgba(120, 85, 43, .45);
+  
+  --bar: rgba(250, 250, 250, .88);
+  --tabbar: rgba(250, 250, 250, .94);
+  --ink-strong: #1A1A1A;
+  --accent-ink: #78552B;
+  --on-gold: #FFFFFF;
+  
+  --bg-card-a: #FFFFFF;
+  --bg-card-b: #FAF7F1;
+  --bg-soft-a: #FAF7F1;
+  --bg-soft-b: #F5F1E8;
+  --bg-side-a: #F7F4EE;
+  --bg-side-b: #F0EADC;
+  --bg-field: #FFFFFF;
+  --bg-field2: #FAF7F1;
+  --bg-table: #FFFFFF;
+  --bg-thead: #F7F4EE;
+  --bg-sheet-a: #FFFFFF;
+  --bg-sheet-b: #FAF7F1;
+  --bg-modal-a: #FFFFFF;
+  --bg-modal-b: #FAF7F1;
+}
+:root[data-theme="moutai"] .brand-mark {
+  background: radial-gradient(circle at 30% 20%, rgba(120, 85, 43, .12), transparent 70%);
+}
+:root[data-theme="moutai"] .card,
+:root[data-theme="moutai"] .alert-card,
+:root[data-theme="moutai"] .mkt,
+:root[data-theme="moutai"] .kpi {
+  box-shadow:
+    0 1px 3px rgba(120, 85, 43, .05),
+    0 10px 24px -18px rgba(120, 85, 43, .35);
+  border: 1px solid rgba(120, 85, 43, .08);
+}
+:root[data-theme="moutai"] .modal {
+  background: rgba(26, 26, 26, .4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+:root[data-theme="moutai"] .modal-card {
+  border-color: rgba(120, 85, 43, .2);
+  box-shadow:
+    0 0 0 1px rgba(163, 22, 33, .06) inset,
+    0 26px 60px -20px rgba(120, 85, 43, .5);
+}
+:root[data-theme="moutai"] .sheet {
+  box-shadow: 0 -16px 44px -20px rgba(120, 85, 43, .4);
+}
+:root[data-theme="moutai"] .toast {
+  box-shadow: 0 16px 34px -18px rgba(120, 85, 43, .45);
+}
+:root[data-theme="moutai"] ::selection {
+  background: var(--gold);
+  color: #FFFFFF;
+}
+:root[data-theme="moutai"] .tag.low {
+  color: #8B1F26; border-color: rgba(163, 22, 33, .35);
+  background: rgba(163, 22, 33, .08);
+}
+:root[data-theme="moutai"] .tag.over {
+  color: #7D5508; border-color: rgba(184, 134, 47, .4);
+  background: rgba(184, 134, 47, .1);
+}
+:root[data-theme="moutai"] .tag.slow {
+  color: #666666; border-color: rgba(120, 85, 43, .2);
+  background: rgba(120, 85, 43, .06);
+}
+:root[data-theme="moutai"] .tag.ok {
+  color: #2A6B4C; border-color: rgba(58, 140, 105, .35);
+  background: rgba(58, 140, 105, .09);
+}
+:root[data-theme="moutai"] .badge.p0 {
+  color: #8B1F26; border-color: rgba(163, 22, 33, .4);
+  background: rgba(163, 22, 33, .12);
+}
+:root[data-theme="moutai"] .badge.p1 {
+  color: #7D5508; border-color: rgba(184, 134, 47, .4);
+  background: rgba(184, 134, 47, .12);
+}
+:root[data-theme="moutai"] .badge.p2 {
+  color: #666666; border-color: rgba(120, 85, 43, .25);
+  background: rgba(120, 85, 43, .07);
+}
+:root[data-theme="moutai"] .flow .ty.in  { color: #2A6B4C; }
+:root[data-theme="moutai"] .flow .ty.out { color: #8B1F26; }
+:root[data-theme="moutai"] .flow .ty.mv  { color: #7D5508; }
+:root[data-theme="moutai"] .flow .ty.ck  { color: #666666; }
+:root[data-theme="moutai"] .ch .lo {
+  color: #2A6B4C; border-color: rgba(58, 140, 105, .4);
+}
+:root[data-theme="moutai"] .m-badge {
+  color: #8B1F26; background: rgba(163, 22, 33, .1);
+  border-color: rgba(163, 22, 33, .4);
+}
+:root[data-theme="moutai"] .gold { color: var(--gold); }
+:root[data-theme="moutai"] .serif {
+  font-family: var(--serif);
+  letter-spacing: 0.02em;
+}
+:root[data-theme="moutai"] .nav-bar,
+:root[data-theme="moutai"] [class*="nav"],
+:root[data-theme="moutai"] [class*="tabbar"],
+:root[data-theme="moutai"] .bottom-bar {
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+}
+:root[data-theme="moutai"] .nav-bar {
+  border-bottom: 1px solid rgba(120, 85, 43, .12);
+}
+:root[data-theme="moutai"] .bottom-bar {
+  border-top: 1px solid rgba(120, 85, 43, .12);
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 电脑侧栏 -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">醇</div>
+      <div>
+        <div class="brand-name" data-i18n="brand">醇藏</div>
+        <div class="brand-sub">CHUNCANG · CELLAR</div>
+      </div>
+    </div>
+
+    <div class="side-title"><span data-i18n="alertCenter">预警中心</span><b id="sideAlertCount">0</b></div>
+    <div id="sideAlerts"></div>
+
+    <div class="side-title"><span data-i18n="policyTimeline">政策时间线</span></div>
+    <div class="policy" id="policyList"></div>
+
+    <div class="side-title"><span data-i18n="ledger">库存台账</span></div>
+    <div id="sideNav"></div>
+
+    <div class="side-title"><span data-i18n="favList">关注酒品</span></div>
+    <div id="sideFav"></div>
+  </aside>
+
+  <main class="main">
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <div class="topbar-in">
+        <div class="mobile-brand">
+          <span class="n" data-i18n="brand">醇藏</span>
+          <span class="s">CHUNCANG · CELLAR</span>
+        </div>
+        <div class="top-search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="topSearch" type="search" data-i18n-ph="searchPh" placeholder="搜索酒品 / 品牌">
+        </div>
+        <div class="spacer"></div>
+        <div class="btn-ghost tbl-tools" id="deskTools">
+          <button data-i18n="importBtn">批量导入</button>
+          <span style="opacity:.3">|</span>
+          <button data-i18n="exportBtn">导出视图</button>
+          <span style="opacity:.3">|</span>
+          <button id="helpBtn" data-i18n="thresholds">自动阈值</button>
+        </div>
+        <div class="lang">
+          <button data-lang="zh" class="on">中</button>
+          <button data-lang="en">EN</button>
+        </div>
+        <button class="icon-btn" id="refreshBtn" title="刷新">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+        </button>
+        <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
+      </div>
+    </header>
+
+    <div class="summary" id="summaryBar">
+      <span class="dot"></span>
+      <span class="txt" id="summaryText"></span>
+      <span class="go" id="summaryGo">立即处理 ›</span>
+    </div>
+
+    <!-- 库存 -->
+    <section class="view" id="view-stock">
+      <div class="kpis" id="kpis"></div>
+      <div class="filters" id="stockFilters"></div>
+      <div class="stock-list" id="stockList"></div>
+      <div class="table-wrap" id="tableWrap">
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+          <span id="tableCount" style="font-size:11px;color:var(--dim)"></span>
+          <div class="mode" id="viewMode">
+            <button class="on" data-mode="table" data-i18n="tableView">表格</button>
+            <button data-mode="cards" data-i18n="cardView">卡片</button>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn-ghost" id="compareBtn" style="font-size:11px">对比选中 <span id="cmpCount">0</span>/6</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:34px"><input type="checkbox" class="chk" id="chkAll"></th>
+            <th data-sort="name" data-i18n="colName">酒品</th>
+            <th data-sort="wh" data-i18n="colWh">仓位</th>
+            <th data-sort="qty" class="r" data-i18n="colQty">数量</th>
+            <th data-sort="cost" class="r" data-i18n="colCost">成本</th>
+            <th data-sort="ref" class="r" data-i18n="colRef">当前批价</th>
+            <th data-sort="pnl" class="r" data-i18n="colPnl">浮盈浮亏</th>
+            <th data-sort="status" data-i18n="colStatus">状态</th>
+          </tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 预警 -->
+    <section class="view" id="view-alert" hidden>
+      <div class="page-head">
+        <h1 data-i18n="alertPage">风险预警</h1>
+        <span id="alertSub"></span>
+      </div>
+      <div class="seg" id="alertSeg">
+        <button class="on" data-astate="todo" data-i18n="todo">待处理</button>
+        <button data-astate="done" data-i18n="history">历史</button>
+      </div>
+      <div id="alertBody"></div>
+    </section>
+
+    <!-- 行情 -->
+    <section class="view" id="view-market" hidden>
+      <div class="page-head">
+        <h1 data-i18n="marketPage">行情参考</h1>
+        <span data-i18n="marketSub">仅作辅助判断，不构成投资建议</span>
+      </div>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="mktSearch" type="search" data-i18n-ph="searchPh" placeholder="搜索酒品 / 品牌">
+      </div>
+      <div class="filters" id="mktFilters"></div>
+      <div class="mkt-list" id="mktList"></div>
+    </section>
+  </main>
+
+  <!-- 右侧详情面板 -->
+  <aside class="panel">
+    <div class="panel-in" id="panelBody"></div>
+  </aside>
+</div>
+
+<!-- 底部导航 -->
+<nav class="tabbar">
+  <button class="tab on" data-view="stock">
+    <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/></svg>
+    <span data-i18n="tabStock">库存</span>
+  </button>
+  <button class="tab" data-view="alert">
+    <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 016 6v4l2 3H4l2-3V9a6 6 0 016-6z"/><path d="M10 19a2 2 0 004 0"/></svg>
+    <span data-i18n="tabAlert">预警</span>
+    <span class="bdg" id="tabBadge">0</span>
+  </button>
+  <button class="tab" data-view="market">
+    <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+    <span data-i18n="tabMarket">行情</span>
+  </button>
+</nav>
+
+<button class="fab" id="fabRecord">
+  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  <span data-i18n="record">记一笔</span>
+</button>
+
+<div class="backdrop" id="backdrop"></div>
+
+<!-- 记一笔 -->
+<div class="sheet" id="recordSheet">
+  <div class="grab"></div>
+  <div class="sheet-h">
+    <h3 data-i18n="recordTitle">记一笔</h3>
+    <span id="recordStockHint" style="font-size:10px;color:var(--dim)"></span>
+    <button class="x" data-close="recordSheet">✕</button>
+  </div>
+  <div class="form">
+    <div class="seg-line" id="recType">
+      <button class="on" data-rt="in" data-i18n="rIn">入库</button>
+      <button data-rt="out" data-i18n="rOut">出库</button>
+      <button data-rt="move" data-i18n="rMove">调拨</button>
+      <button data-rt="check" data-i18n="rCheck">盘点</button>
+    </div>
+    <div class="fld">
+      <label data-i18n="fSpirit">酒品</label>
+      <select id="recSpirit"></select>
+    </div>
+    <div id="recWhWrap" class="qty-row">
+      <div class="fld">
+        <label id="whLabel" data-i18n="fWh">仓位</label>
+        <select id="recWh"></select>
+      </div>
+      <div class="fld" id="recToWrap" hidden>
+        <label data-i18n="fWhTo">调至</label>
+        <select id="recTo"></select>
+      </div>
+    </div>
+    <div class="qty-row">
+      <div class="fld">
+        <label data-i18n="fCase">件数</label>
+        <div class="u"><input id="recCase" type="number" min="0" value="1"><span data-i18n="case">件</span></div>
+      </div>
+      <div class="fld">
+        <label data-i18n="fBottle">瓶数</label>
+        <div class="u"><input id="recBottle" type="number" min="0" value="0"><span data-i18n="bottle">瓶</span></div>
+      </div>
+    </div>
+    <div class="fld" id="recPriceWrap">
+      <label id="priceLabel" data-i18n="fCost">单瓶成本（元）</label>
+      <input id="recPrice" type="number" min="0" step="0.1">
+    </div>
+    <div class="fld" id="recNoteWrap">
+      <label data-i18n="fNote">备注（可选）</label>
+      <input id="recNote" type="text" data-i18n-ph="notePh" placeholder="如：到货 / 客户自提">
+    </div>
+    <div class="sum-line" id="recSum"></div>
+    <button class="btn-gold" id="recSubmit" style="padding:13px;font-size:14px" data-i18n="confirmIn">确认入库</button>
+    <div class="hint" data-i18n="recordHint">提交后 60 秒内可撤销；超时更正将生成红冲流水，原始记录保留。</div>
+  </div>
+</div>
+
+<!-- 详情 -->
+<div class="sheet" id="detailSheet">
+  <div class="grab"></div>
+  <div class="sheet-h">
+    <h3 data-i18n="detail">库存详情</h3>
+    <button class="x" data-close="detailSheet">✕</button>
+  </div>
+  <div id="detailBody"></div>
+</div>
+
+<!-- P0 弹窗 -->
+<div class="modal" id="alertModal">
+  <div class="modal-card">
+    <div class="m-top">
+      <span class="m-badge">P0 · 强提醒</span>
+      <span class="m-type" id="p0Type"></span>
+      <button class="m-close" data-close-modal>✕</button>
+    </div>
+    <div class="m-title" id="p0Title"></div>
+    <div class="m-reason" id="p0Reason"></div>
+    <div class="m-grid" id="p0Grid"></div>
+    <div class="m-note" data-i18n="disclaimer">信息仅供参考，不构成购买或投资建议。政策类预警不受免打扰限制。</div>
+    <div class="m-act">
+      <button class="primary" data-close-modal data-i18n="gotIt">我已了解</button>
+      <button class="ghost" id="p0Detail" data-i18n="viewDetail">查看详情</button>
+    </div>
+  </div>
+</div>
+
+<!-- P1 卡片 -->
+<div class="p1pop" id="p1pop">
+  <div class="hd"><span class="badge p1">P1</span><span id="p1Type"></span><span style="margin-left:auto" id="p1Time"></span></div>
+  <div class="tt" id="p1Title"></div>
+  <div class="rr" id="p1Reason"></div>
+  <div class="ac">
+    <button id="p1View" data-i18n="viewDetail">查看详情</button>
+    <button class="s" id="p1Later" data-i18n="later">稍后</button>
+    <button class="s" id="p1Mute" data-i18n="mute">不再提醒</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  zh: {
+    brand:'醇藏', alertCenter:'预警中心', policyTimeline:'政策时间线', ledger:'库存台账', favList:'关注酒品',
+    searchPh:'搜索酒品 / 品牌', importBtn:'批量导入', exportBtn:'导出视图', thresholds:'自动阈值',
+    alertPage:'风险预警', todo:'待处理', history:'历史', marketPage:'行情参考', marketSub:'仅作辅助判断，不构成投资建议',
+    tabStock:'库存', tabAlert:'预警', tabMarket:'行情', record:'记一笔', recordTitle:'记一笔',
+    rIn:'入库', rOut:'出库', rMove:'调拨', rCheck:'盘点',
+    fSpirit:'酒品', fWh:'仓位', fWhTo:'调至', fCase:'件数', fBottle:'瓶数', case:'件', bottle:'瓶',
+    fCost:'单瓶成本（元）', fPrice:'成交单价（元）', fNote:'备注（可选）', notePh:'如：到货 / 客户自提',
+    confirmIn:'确认入库', confirmOut:'确认出库', confirmMove:'确认调拨', confirmCheck:'确认盘点',
+    recordHint:'提交后 60 秒内可撤销；超时更正将生成红冲流水，原始记录保留。',
+    detail:'库存详情', disclaimer:'信息仅供参考，不构成购买或投资建议。政策类预警不受免打扰限制。',
+    gotIt:'我已了解', viewDetail:'查看详情', later:'稍后', mute:'不再提醒',
+    tableView:'表格', cardView:'卡片', colName:'酒品', colWh:'仓位', colQty:'数量', colCost:'成本',
+    colRef:'当前批价', colPnl:'浮盈浮亏', colStatus:'状态',
+    totalQty:'总库存', stockValue:'库存金额', turnover:'周转天数', todoCount:'待处理',
+    all:'全部', low:'不足', over:'超储', slow:'滞销', ok:'正常', needAction:'待处理货',
+    summary:'今日 <b>{n}</b> 条风险待处理，最高 <b>{l}</b>', summaryNone:'今日暂无风险，库存与行情正常',
+    goHandle:'立即处理 ›', policySoon:'限价、配额与税收政策',
+    whStore:'门店', whWarehouse:'仓库', whTransit:'在途', whConsign:'寄售',
+    priceNow:'当前批价', holdCost:'持仓成本', pnl:'浮盈浮亏', safety:'安全库存', batchAge:'批次账龄',
+    flowTitle:'出入库流水', chTitle:'渠道比价', noFlow:'暂无流水记录', compareTitle:'多酒对比',
+    autoTh:'系统自动阈值', thBasis:'依据近 360 日波动率自动计算，可手动锁定',
+    days30:'30 日', days90:'90 日', days360:'360 日', chart:'走势', chartTable:'数据表',
+    emptyFav:'暂无关注酒品', emptyStock:'没有符合筛选的库存', emptyAlert:'暂无预警，一切正常',
+    done:'已处理', laterState:'已稍后', muteState:'30 天内不再提醒', alertSub:'按 P0 / P1 / P2 分组',
+    unread:'未处理', source:'来源：模拟数据', updated:'更新于', catAll:'全部品类',
+    confirmUndo:'已记录 · 库存已更新', undo:'撤销', exportDone:'已导出当前视图（演示）', importTip:'演示版不支持真实导入',
+    logTitle:'操作记录', searchEmpty:'没有找到相关酒品', recent:'最近记录', cases:'件',
+    recordUnit:'件', stockAfter:'当前库存', profit:'本次毛利', diff:'差异'
+  },
+  en: {
+    brand:'CHUNCANG', alertCenter:'Alerts', policyTimeline:'Policy timeline', ledger:'Inventory ledger', favList:'Watched',
+    searchPh:'Search spirit or brand', importBtn:'Import', exportBtn:'Export', thresholds:'Auto thresholds',
+    alertPage:'Risk alerts', todo:'Open', history:'History', marketPage:'Market', marketSub:'Reference only, not investment advice',
+    tabStock:'Stock', tabAlert:'Alerts', tabMarket:'Market', record:'Add entry', recordTitle:'New entry',
+    rIn:'Stock in', rOut:'Stock out', rMove:'Transfer', rCheck:'Count',
+    fSpirit:'Spirit', fWh:'Location', fWhTo:'Transfer to', fCase:'Cases', fBottle:'Bottles', case:'cases', bottle:'btl',
+    fCost:'Cost per bottle (CNY)', fPrice:'Unit price (CNY)', fNote:'Note (optional)', notePh:'e.g. arrival / pickup',
+    confirmIn:'Confirm stock-in', confirmOut:'Confirm stock-out', confirmMove:'Confirm transfer', confirmCheck:'Confirm count',
+    recordHint:'Undo within 60s. Later corrections create a reversal entry; the original is kept.',
+    detail:'Inventory detail', disclaimer:'For reference only, not purchase or investment advice. Policy alerts ignore quiet hours.',
+    gotIt:'Understood', viewDetail:'View detail', later:'Later', mute:'Mute 30 days',
+    tableView:'Table', cardView:'Cards', colName:'Spirit', colWh:'Location', colQty:'Qty', colCost:'Cost',
+    colRef:'Trade price', colPnl:'P&L', colStatus:'Status',
+    totalQty:'Total stock', stockValue:'Stock value', turnover:'Turnover', todoCount:'Open alerts',
+    all:'All', low:'Low', over:'Overstock', slow:'Slow', ok:'Healthy', needAction:'Needs action',
+    summary:'<b>{n}</b> risks today, highest <b>{l}</b>', summaryNone:'No risks today. Stock and market look normal.',
+    goHandle:'Handle now ›', policySoon:'Price caps, quotas and tax policy',
+    whStore:'Store', whWarehouse:'Warehouse', whTransit:'In transit', whConsign:'Consignment',
+    priceNow:'Trade price', holdCost:'Holding cost', pnl:'Unrealised P&L', safety:'Safety stock', batchAge:'Batch age',
+    flowTitle:'Stock movements', chTitle:'Channel prices', noFlow:'No movements yet', compareTitle:'Compare',
+    autoTh:'System thresholds', thBasis:'Auto-calculated from 360-day volatility, lockable',
+    days30:'30D', days90:'90D', days360:'360D', chart:'Chart', chartTable:'Data',
+    emptyFav:'No watched spirits', emptyStock:'No stock matches this filter', emptyAlert:'No alerts. All clear.',
+    done:'Resolved', laterState:'Snoozed', muteState:'Muted for 30 days', alertSub:'Grouped by P0 / P1 / P2',
+    unread:'Open', source:'Source: simulated data', updated:'Updated', catAll:'All categories',
+    confirmUndo:'Recorded · stock updated', undo:'Undo', exportDone:'Current view exported (demo)', importTip:'Import is not available in this demo',
+    logTitle:'Activity', searchEmpty:'No spirits found', recent:'Recent', cases:'cases',
+    recordUnit:'cases', stockAfter:'Stock now', profit:'Gross profit', diff:'Difference'
+  }
+};
+
+const CATS = [
+  {k:'baijiu', zh:'白酒', en:'Baijiu'},
+  {k:'wine', zh:'葡萄酒', en:'Wine'},
+  {k:'spirit', zh:'洋酒', en:'Spirits'},
+  {k:'beer', zh:'啤酒', en:'Beer'}
+];
+
+// [zh, en, brandZh, brandEn, cat, spec, ref, chg, cost, store, wh, transit, consign, safety, flag]
+const RAW = [
+  ['飞天茅台','Feitian Moutai','茅台','Moutai','baijiu','53%vol 500ml',2280,10.4,2150,4,18,6,0,24,'low'],
+  ['普五第八代','Wuliangye 8th Gen','五粮液','Wuliangye','baijiu','52%vol 500ml',968,-1.2,905,12,42,0,6,30,null],
+  ['国窖1573','Guojiao 1573','泸州老窖','Luzhou Laojiao','baijiu','52%vol 500ml',890,2.6,845,6,24,0,0,18,null],
+  ['青花20','Qinghua 20','汾酒','Fenjiu','baijiu','53%vol 500ml',415,0.8,392,18,60,12,0,36,null],
+  ['水晶剑南春','Crystal Jiannanchun','剑南春','Jiannanchun','baijiu','52%vol 500ml',428,-0.4,410,3,0,0,0,18,'low'],
+  ['梦之蓝M6+','Dream of Blue M6+','洋河','Yanghe','baijiu','52%vol 550ml',620,1.1,590,30,120,0,0,24,'over'],
+  ['窖藏1988','Jiaocang 1988','习酒','Xijiu','baijiu','53%vol 500ml',690,3.2,655,8,36,0,0,18,null],
+  ['青花郎','Qinghua Lang','郎酒','Langjiu','baijiu','53%vol 500ml',950,-2.1,1020,2,10,0,0,18,'slow'],
+  ['佰草香','Baicaoxiang','董酒','Dongjiu','baijiu','54%vol 500ml',760,0.3,735,5,12,0,0,12,null],
+  ['红西凤','Red Xifeng','西凤','Xifeng','baijiu','52%vol 500ml',1080,1.7,1020,1,6,0,0,12,'slow'],
+  ['酒鬼内参','Jiugui Neican','酒鬼酒','Jiugui','baijiu','52%vol 500ml',880,-0.9,860,4,16,0,0,12,null],
+  ['水井坊典藏','Shuijingfang Classic','水井坊','Shuijingfang','baijiu','52%vol 500ml',720,0.5,700,9,28,0,0,18,null],
+  ['茅台1935','Moutai 1935','茅台','Moutai','baijiu','53%vol 500ml',1050,-3.4,1180,3,14,0,0,18,'low'],
+  ['奔富Bin407','Penfolds Bin 407','奔富','Penfolds','wine','14.5%vol 750ml',320,2.2,290,24,72,0,12,36,null],
+  ['拉菲传奇','Légende Bordeaux','拉菲','Lafite','wine','13%vol 750ml',168,-0.6,155,36,96,0,0,48,'over'],
+  ['麦卡伦12年','Macallan 12','麦卡伦','Macallan','spirit','40%vol 700ml',480,4.1,440,10,36,0,0,18,null],
+  ['轩尼诗VSOP','Hennessy VSOP','轩尼诗','Hennessy','spirit','40%vol 700ml',398,0.9,370,14,48,6,0,24,null],
+  ['山崎12年','Yamazaki 12','山崎','Yamazaki','spirit','43%vol 700ml',1280,6.8,1160,2,8,0,0,12,null],
+  ['青岛白啤','Tsingtao Wheat','青岛','Tsingtao','beer','4.1%vol 500ml',6.5,0,6,120,480,0,0,180,null],
+  ['百威经典','Budweiser Classic','百威','Budweiser','beer','4.5%vol 500ml',5.8,-0.5,5.2,96,360,0,0,144,null]
+];
+
+const WH = ['store','wh','transit','consign'];
+const WH_KEY = {store:'whStore', wh:'whWarehouse', transit:'whTransit', consign:'whConsign'};
+const WH_ALL = {store:'门店', wh:'仓库', transit:'在途', consign:'寄售'};
+const WH_ALL_EN = {store:'Store', wh:'Warehouse', transit:'In transit', consign:'Consignment'};
+
+const STATE = {
+  lang: localStorage.getItem('cz_lang') || 'zh',
+  view: 'stock',
+  filter: 'all',
+  cat: 'all',
+  q: '',
+  sort: 'qty',
+  sortDir: -1,
+  mode: 'table',
+  nav: 'all',
+  alertState: 'todo',
+  selected: null,
+  compare: [],
+  inv: {},
+  flows: [],
+  alerts: [],
+  fav: JSON.parse(localStorage.getItem('cz_fav') || '["1","4"]'),
+  undo: null
+};
+
+function t(k){ return (I18N[STATE.lang] && I18N[STATE.lang][k]) || I18N.zh[k] || k; }
+function whName(k){ return STATE.lang === 'zh' ? WH_ALL[k] : WH_ALL_EN[k]; }
+function fmt(n){ return Number(n).toLocaleString('en-US', {maximumFractionDigits: 0}); }
+function fmt1(n){ return Number(n).toLocaleString('en-US', {maximumFractionDigits: 1}); }
+function caseText(n){
+  const b = Math.max(0, Math.round(n));
+  const c = Math.floor(b / 6), r = b % 6;
+  if (STATE.lang === 'zh'){
+    if (c && r) return `${c} 件 ${r} 瓶`;
+    if (c) return `${c} 件`;
+    return `${r} 瓶`;
+  }
+  if (c && r) return `${c} cs · ${r} btl`;
+  if (c) return `${c} cs`;
+  return `${r} btl`;
+}
+function hash(str){
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function rnd(seed){
+  let s = seed >>> 0;
+  return function(){ s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+function series(sp, days){
+  if (sp._series && sp._series.length === days) return sp._series;
+  const r = rnd(hash(sp.id + sp.zh));
+  const arr = [];
+  let v = sp.ref * (0.9 + r() * 0.14);
+  for (let i = 0; i < days; i++){
+    v *= 1 + (r() - 0.48) * 0.018;
+    arr.push(v);
+  }
+  const k = sp.ref / arr[arr.length - 1];
+  const out = arr.map(x => Math.round(x * k * 10) / 10);
+  sp._series = out;
+  return out;
+}
+function initData(){
+  const saved = JSON.parse(localStorage.getItem('cz_inv') || 'null');
+  const savedFlows = JSON.parse(localStorage.getItem('cz_flows') || 'null');
+  STATE.spirits = RAW.map((r, i) => {
+    const id = String(i + 1);
+    const sp = {
+      id, zh:r[0], en:r[1], brandZh:r[2], brandEn:r[3], cat:r[4], spec:r[5],
+      ref:r[6], chg:r[7], cost:r[8], safety:r[13], flag:r[14],
+      inv:{store:r[9], wh:r[10], transit:r[11], consign:r[12]},
+      base:{store:r[9], wh:r[10], transit:r[11], consign:r[12]},
+      _series:null
+    };
+    if (saved && saved[id]){
+      const sv = saved[id].inv ? saved[id] : {inv:saved[id]};
+      sp.inv = Object.assign({}, sp.inv, sv.inv);
+      if (sv.cost) sp.cost = sv.cost;
+    }
+    return sp;
+  });
+  STATE.byId = {};
+  STATE.spirits.forEach(s => STATE.byId[s.id] = s);
+  if (savedFlows && savedFlows.length) STATE.flows = savedFlows;
+  else STATE.flows = buildFlows();
+  STATE.alerts = buildAlerts();
+}
+function name(sp){ return STATE.lang === 'zh' ? sp.zh : sp.en; }
+function brand(sp){ return STATE.lang === 'zh' ? sp.brandZh : sp.brandEn; }
+function total(sp){ return WH.reduce((a,k) => a + (sp.inv[k] || 0), 0); }
+function lowStock(sp){ return total(sp) > 0 && total(sp) <= sp.safety && sp.flag !== 'over'; }
+function status(sp){
+  if (total(sp) === 0) return 'low';
+  if (sp.flag === 'over') return 'over';
+  if (sp.flag === 'slow') return 'slow';
+  if (lowStock(sp)) return 'low';
+  return 'ok';
+}
+function statusKey(s){ return s; }
+function value(sp){ return total(sp) * sp.cost; }
+function pnl(sp){ return (sp.ref - sp.cost) * total(sp); }
+
+function buildFlows(){
+  const out = [];
+  STATE.spirits.forEach((sp, idx) => {
+    const r = rnd(hash(sp.id + 'flow'));
+    const types = ['in','out','out','in'];
+    let day = 2 + Math.floor(r() * 6);
+    types.forEach((ty, k) => {
+      const qty = (2 + Math.floor(r() * 8)) * 6;
+      const d = new Date(2026, 10, 13);
+      d.setDate(d.getDate() - day);
+      out.push({
+        id: 'f' + idx + '_' + k, sp: sp.id, type: ty, wh: k % 2 ? 'wh' : 'store',
+        qty: ty === 'in' ? qty : -qty, price: Math.round(sp.cost * (0.97 + r() * 0.06) * 10) / 10,
+        time: d.getTime(), note: ty === 'in' ? '到货' : '客户提货'
+      });
+      day += 3 + Math.floor(r() * 9);
+    });
+  });
+  return out.sort((a,b) => b.time - a.time);
+}
+
+function buildAlerts(){
+  const A = (o) => Object.assign({state:'todo'}, o);
+  return [
+    A({id:'A1', type:'price', level:'P0', sp:'1', time:'09:32',
+      titleZh:'飞天茅台价格异常上涨', titleEn:'Feitian Moutai price surge',
+      reasonZh:'单日 <b>+10.4%</b>，当前批价 <b>¥2,280</b>，系统阈值 <b>10%</b>（360 日波动率 6.7% × 1.5，上限 10%）',
+      reasonEn:'<b>+10.4%</b> in one day, trade price <b>¥2,280</b>, threshold <b>10%</b> (360-day volatility 6.7% × 1.5, capped)',
+      scope:'飞天茅台 · 53%vol 500ml', source:'一批商 / 二批商', updated:'09:30',
+      threshold:'10%', action:'view'}),
+    A({id:'A2', type:'policy', level:'P0', sp:'1', time:'08:10',
+      titleZh:'某平台对 53%vol 500ml 飞天茅台执行零售限价', titleEn:'Retail price cap on 53%vol 500ml Feitian Moutai',
+      reasonZh:'发布主体：某电商平台；生效时间：<b>今日 10:00</b>；限价 <b>¥1,699/瓶</b>，低于当前批价，可能压缩渠道利润',
+      reasonEn:'Publisher: e-commerce platform; effective <b>today 10:00</b>; cap <b>¥1,699/bottle</b>, below trade price',
+      scope:'飞天茅台 · 全国', source:'平台公告（模拟）', updated:'08:10',
+      threshold:'—', action:'policy'}),
+    A({id:'A3', type:'stock', level:'P1', sp:'2', time:'10:05',
+      titleZh:'普五第八代京东自营断货，线下库存偏低', titleEn:'Wuliangye 8th out of stock on JD; store stock low',
+      reasonZh:'京东自营显示无货；你的门店库存 <b>2 件 0 瓶</b>，低于系统安全库存 <b>5 件</b>',
+      reasonEn:'JD self-operated shows no stock; your store holds <b>2 cs</b>, below safety stock <b>5 cs</b>',
+      scope:'普五第八代 · 京东自营 / 门店', source:'电商自营 / 自有库存', updated:'10:00',
+      threshold:'5 件', action:'record'}),
+    A({id:'A4', type:'price', level:'P1', sp:'3', time:'11:20',
+      titleZh:'国窖1573 渠道价差 18%', titleEn:'Guojiao 1573 channel spread 18%',
+      reasonZh:'京东自营 <b>¥1,052</b>，线下门店 <b>¥890</b>，价差 <b>¥162（18%）</b>，超过 15% 价差线',
+      reasonEn:'JD <b>¥1,052</b> vs offline <b>¥890</b>, spread <b>¥162 (18%)</b>, above 15%',
+      scope:'国窖1573 · 京东 / 线下', source:'电商自营 / 线下门店', updated:'11:00',
+      threshold:'15%', action:'view'}),
+    A({id:'A5', type:'stock', level:'P2', sp:'4', time:'13:40',
+      titleZh:'青花20 线下烟酒店补货 12 件', titleEn:'Qinghua 20 restocked with 12 cases offline',
+      reasonZh:'你关注的线下渠道恢复供货 <b>12 件</b>，价格 <b>¥415</b>，可按需补货',
+      reasonEn:'Watched offline channel restocked <b>12 cases</b> at <b>¥415</b>',
+      scope:'青花20 · 线下门店', source:'线下门店', updated:'13:30',
+      threshold:'—', action:'view'}),
+    A({id:'A6', type:'stock', level:'P1', sp:'5', time:'14:02', own:true,
+      titleZh:'自有库存不足：水晶剑南春仅剩 3 瓶', titleEn:'Low own stock: Crystal Jiannanchun 3 bottles left',
+      reasonZh:'门店库存 <b>3 瓶</b>，低于系统安全库存 <b>3 件</b>；按近 30 日日均出库 1.4 瓶计算，约 2 天售罄',
+      reasonEn:'Store holds <b>3 bottles</b>, below safety stock <b>3 cases</b>; about 2 days of cover',
+      scope:'水晶剑南春 · 门店', source:'自有库存', updated:'14:00',
+      threshold:'3 件', action:'record'}),
+    A({id:'A7', type:'stock', level:'P2', sp:'6', time:'14:20', own:true,
+      titleZh:'库存超储：梦之蓝M6+ 持仓 25 件', titleEn:'Overstock: Dream of Blue M6+ 25 cases',
+      reasonZh:'当前 <b>25 件</b>，超过系统超储线 <b>20 件</b>；按当前动销约 <b>78 天</b>才能消化',
+      reasonEn:'<b>25 cases</b> vs overstock line <b>20 cases</b>; about <b>78 days</b> of cover',
+      scope:'梦之蓝M6+ · 仓库', source:'自有库存', updated:'14:00',
+      threshold:'20 件', action:'view'})
+  ];
+}
+/* ---------- 图表 ---------- */
+function sparkSVG(sp, w, h){
+  const d = series(sp, 30).slice(-7);
+  const min = Math.min(...d), max = Math.max(...d);
+  const span = max - min || 1;
+  const pts = d.map((v, i) => [i / (d.length - 1) * w, h - 3 - (v - min) / span * (h - 6)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const up = d[d.length - 1] >= d[0];
+  const c = up ? '#e15a4b' : '#4ea87a';
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <path d="${line} L ${w} ${h} L 0 ${h} Z" fill="${c}" opacity=".10"/>
+    <path d="${line}" fill="none" stroke="${c}" stroke-width="1.4"/>
+    <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="1.8" fill="${c}"/>
+  </svg>`;
+}
+function chartSVG(data, w, h, uid, tableMode){
+  if (tableMode){
+    const step = Math.ceil(data.length / 6);
+    let rows = '';
+    for (let i = 0; i < data.length; i += step){
+      rows += `<div class="p-row"><span>${i === data.length - 1 ? '今日' : 'D-' + (data.length - 1 - i)}</span><b>¥${fmt1(data[i])}</b></div>`;
+    }
+    return `<div class="p-rows">${rows}</div>`;
+  }
+  const pad = 4;
+  const min = Math.min(...data), max = Math.max(...data);
+  const span = max - min || 1;
+  const pts = data.map((v, i) => [pad + i / (data.length - 1) * (w - pad * 2), h - pad - (v - min) / span * (h - pad * 2)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const up = data[data.length - 1] >= data[0];
+  const c = up ? '#e15a4b' : '#4ea87a';
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:${h}px">
+    <defs><linearGradient id="g${uid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${line} L ${w - pad} ${h} L ${pad} ${h} Z" fill="url(#g${uid})"/>
+    <path d="${line}" fill="none" stroke="${c}" stroke-width="1.5"/>
+    <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="2.4" fill="${c}"/>
+    <text x="${pad}" y="${h - 2}" fill="#7d6d57" font-size="8">¥${fmt1(min)}</text>
+    <text x="${w - pad}" y="10" fill="#7d6d57" font-size="8" text-anchor="end">¥${fmt1(max)}</text>
+  </svg>`;
+}
+
+/* ---------- 通用 ---------- */
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function $(s){ return document.querySelector(s); }
+function $$(s){ return Array.from(document.querySelectorAll(s)); }
+function applyI18n(){
+  $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.documentElement.lang = STATE.lang === 'zh' ? 'zh-CN' : 'en';
+}
+function persist(){
+  const inv = {};
+  STATE.spirits.forEach(s => inv[s.id] = {inv:s.inv, cost:s.cost});
+  localStorage.setItem('cz_inv', JSON.stringify(inv));
+  localStorage.setItem('cz_flows', JSON.stringify(STATE.flows.slice(0, 200)));
+  localStorage.setItem('cz_lang', STATE.lang);
+  localStorage.setItem('cz_fav', JSON.stringify(STATE.fav));
+}
+
+/* ---------- 汇总 ---------- */
+function openAlerts(){ return STATE.alerts.filter(a => a.state === 'todo' || a.state === 'later'); }
+function totalBottles(){ return STATE.spirits.reduce((a, s) => a + total(s), 0); }
+function totalValue(){ return STATE.spirits.reduce((a, s) => a + value(s), 0); }
+function lowCount(){ return STATE.spirits.filter(s => status(s) === 'low').length; }
+function levelRank(l){ return l === 'P0' ? 0 : l === 'P1' ? 1 : 2; }
+
+function renderSummary(){
+  const list = openAlerts();
+  const bar = $('#summaryBar');
+  const top = list.slice().sort((a,b) => levelRank(a.level) - levelRank(b.level))[0];
+  const n = list.length;
+  const bt = $('#tabBadge');
+  bt.textContent = n;
+  bt.hidden = n === 0;
+  if (!n){
+    bar.classList.remove('p0');
+    $('#summaryText').innerHTML = t('summaryNone');
+  } else {
+    bar.classList.toggle('p0', top.level === 'P0');
+    $('#summaryText').innerHTML = t('summary').replace('{n}', n).replace('{l}', top.level);
+  }
+  $('#summaryGo').textContent = t('goHandle');
+  $('#sideAlertCount').textContent = n;
+}
+
+function renderKpis(){
+  const cases = Math.round(totalBottles() / 6);
+  const vals = [
+    {k:'totalQty', v: fmt(cases), u: t('case')},
+    {k:'stockValue', v: '¥' + fmt(totalValue()), u: ''},
+    {k:'turnover', v: '46', u: t('days30').replace('30 日','天').replace('30D','d')},
+    {k:'todoCount', v: String(openAlerts().length), u: '', hot: openAlerts().some(a => a.level === 'P0')}
+  ];
+  $('#kpis').innerHTML = vals.map(x => `<div class="kpi">
+    <label>${t(x.k)}</label>
+    <div class="v ${x.hot ? 'hot' : ''}">${x.v}${x.u ? `<small>${x.u}</small>` : ''}</div>
+  </div>`).join('');
+}
+
+/* ---------- 库存 ---------- */
+function filtered(){
+  const q = STATE.q.trim().toLowerCase();
+  return STATE.spirits.filter(sp => {
+    if (STATE.filter !== 'all' && status(sp) !== STATE.filter) return false;
+    if (STATE.nav === 'todo' && status(sp) === 'ok') return false;
+    if (WH.includes(STATE.nav) && (sp.inv[STATE.nav] || 0) <= 0) return false;
+    if (q && !(sp.zh + sp.en + sp.brandZh + sp.brandEn).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function renderFilters(){
+  const counts = {all: STATE.spirits.length, low:0, over:0, slow:0};
+  STATE.spirits.forEach(s => { const st = status(s); if (counts[st] !== undefined) counts[st]++; });
+  const items = [['all', t('all')], ['low', t('low')], ['over', t('over')], ['slow', t('slow')]];
+  $('#stockFilters').innerHTML = items.map(([k, label]) =>
+    `<button class="chip ${STATE.filter===k?'on':''}" data-filter="${k}">${label}<span class="c">${counts[k]}</span></button>`
+  ).join('');
+}
+function pnlHTML(sp){
+  const p = pnl(sp);
+  const cls = p > 0 ? 'up' : p < 0 ? 'down' : 'flat';
+  return `<span class="${cls}">${p >= 0 ? '+' : '−'}¥${fmt(Math.abs(p))}</span>`;
+}
+function renderStock(){
+  const rank = {low:0, slow:1, over:2, ok:3};
+  const list = filtered().sort((a,b) => rank[status(a)] - rank[status(b)] || value(b) - value(a));
+  $('#stockList').innerHTML = list.length ? list.map(sp => {
+    const st = status(sp);
+    return `<div class="card" data-sp="${sp.id}">
+      <div class="card-top">
+        <div style="min-width:0;flex:1">
+          <div class="c-name ellipsis">${name(sp)}</div>
+          <div class="c-sub">${brand(sp)} · ${sp.spec}</div>
+        </div>
+        <span class="tag ${st}">${t(st)}</span>
+      </div>
+      <div class="c-qty">
+        <span class="big mono">${caseText(total(sp))}</span>
+        <span class="unit">${t('stockAfter')}</span>
+        ${sparkSVG(sp, 78, 30)}
+      </div>
+      <div class="c-foot">
+        <span>${t('holdCost')} <b>¥${fmt(sp.cost)}</b></span>
+        <span>${t('priceNow')} <b>¥${fmt(sp.ref)}</b></span>
+        <span class="pl ${pnl(sp) >= 0 ? 'up' : 'down'}">${pnl(sp) >= 0 ? '+' : '−'}¥${fmt(Math.abs(pnl(sp)))}</span>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty"><b>${t('emptyStock')}</b></div>`;
+}
+function renderTable(){
+  const list = filtered().slice().sort((a,b) => {
+    const k = STATE.sort;
+    let va, vb;
+    if (k === 'name'){ va = name(a); vb = name(b); return va.localeCompare(vb) * STATE.sortDir; }
+    if (k === 'wh'){ va = 'wh'; vb = 'wh'; }
+    if (k === 'qty'){ va = total(a); vb = total(b); }
+    if (k === 'cost'){ va = a.cost; vb = b.cost; }
+    if (k === 'ref'){ va = a.ref; vb = b.ref; }
+    if (k === 'pnl'){ va = pnl(a); vb = pnl(b); }
+    if (k === 'status'){ va = status(a); vb = status(b); }
+    if (typeof va === 'string') return va.localeCompare(vb) * STATE.sortDir;
+    return (va - vb) * STATE.sortDir;
+  });
+  $('#tableBody').innerHTML = list.map(sp => {
+    const st = status(sp);
+    const wh = [[sp.inv.store,'store'],[sp.inv.wh,'wh'],[sp.inv.transit,'transit'],[sp.inv.consign,'consign']]
+      .filter(x => x[0] > 0).map(x => whName(x[1])).join(' · ') || whName('wh');
+    return `<tr data-sp="${sp.id}" class="${STATE.selected===sp.id?'sel':''}">
+      <td><input type="checkbox" class="chk" data-cmp="${sp.id}" ${STATE.compare.includes(sp.id)?'checked':''}></td>
+      <td><div class="t-name">${name(sp)}</div><div class="t-sub">${sp.spec} · ${brand(sp)}</div></td>
+      <td style="font-size:11px;color:var(--muted)">${wh}</td>
+      <td class="r">${caseText(total(sp))}</td>
+      <td class="r">¥${fmt(sp.cost)}</td>
+      <td class="r">¥${fmt(sp.ref)}</td>
+      <td class="r">${pnlHTML(sp)}</td>
+      <td><span class="tag ${st}">${t(st)}</span></td>
+    </tr>`;
+  }).join('');
+  $('#tableCount').textContent = `${list.length} ${STATE.lang==='zh'?'条':'items'}`;
+  $('#cmpCount').textContent = STATE.compare.length;
+}
+
+/* ---------- 预警页 ---------- */
+function alertTitle(a){ return STATE.lang === 'zh' ? a.titleZh : a.titleEn; }
+function alertReason(a){ return STATE.lang === 'zh' ? a.reasonZh : a.reasonEn; }
+function renderAlerts(){
+  const todo = STATE.alerts.filter(a => a.state === 'todo' || a.state === 'later');
+  const done = STATE.alerts.filter(a => a.state === 'done');
+  let list = STATE.alertState === 'todo' ? todo : done;
+  list = list.slice().sort((a,b) => levelRank(a.level) - levelRank(b.level) || a.time.localeCompare(b.time));
+  $('#alertSub').textContent = t('alertSub');
+  $('#alertBody').innerHTML = list.length ? [['P0','p0'],['P1','p1'],['P2','p2']].map(([lv]) => {
+    const g = list.filter(a => a.level === lv);
+    if (!g.length) return '';
+    return `<div class="alert-group">
+      <div class="group-t">${lv} · ${g.length}</div>
+      ${g.map(a => `<div class="alert-card ${a.level.toLowerCase()}" data-alert="${a.id}">
+        <div class="a-head">
+          <span class="badge ${a.level.toLowerCase()}">${a.level}</span>
+          <span class="a-title">${esc(alertTitle(a))}</span>
+          <span class="a-time">${a.time}</span>
+        </div>
+        <div class="a-reason">${alertReason(a)}</div>
+        <div class="a-meta">
+          <span>${t('autoTh')} ${a.threshold}</span>
+          <span>${esc(a.updated)}</span>
+          <span>${t('source')}</span>
+        </div>
+        <div class="a-act">
+          <button data-act="view" data-id="${a.id}">${t('viewDetail')}</button>
+          ${a.state === 'todo'
+            ? `<button data-act="later" data-id="${a.id}">${t('later')}</button>
+               <button class="mute" data-act="mute" data-id="${a.id}">${t('mute')}</button>`
+            : a.state === 'later' ? `<span class="a-done">${t('laterState')} · 30 min</span>`
+            : `<span class="a-done">${t('done')}</span>`}
+        </div>
+      </div>`).join('')}
+    </div>`;
+  }).join('') : `<div class="empty"><b>${t('emptyAlert')}</b></div>`;
+}
+
+/* ---------- 行情 ---------- */
+function renderMarket(){
+  const q = STATE.q.trim().toLowerCase();
+  const list = STATE.spirits.filter(sp => {
+    if (STATE.cat !== 'all' && sp.cat !== STATE.cat) return false;
+    if (q && !(sp.zh + sp.en + sp.brandZh + sp.brandEn).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => b.ref - a.ref);
+  $('#mktFilters').innerHTML = [['all', t('catAll')]].concat(CATS.map(c => [c.k, STATE.lang==='zh'?c.zh:c.en]))
+    .map(([k, label]) => `<button class="chip ${STATE.cat===k?'on':''}" data-cat="${k}">${label}</button>`).join('');
+  $('#mktList').innerHTML = list.length ? list.map(sp => {
+    const cls = sp.chg > 0 ? 'up' : sp.chg < 0 ? 'down' : 'flat';
+    return `<div class="mkt" data-mkt="${sp.id}">
+      <div class="info">
+        <div class="nm ellipsis">${name(sp)}</div>
+        <div class="mt">${brand(sp)} · ${sp.spec}</div>
+      </div>
+      ${sparkSVG(sp, 56, 26)}
+      <div class="px">
+        <div class="p">¥${fmt(sp.ref)}</div>
+        <div class="ch ${cls}">${sp.chg > 0 ? '+' : ''}${sp.chg.toFixed(1)}%</div>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty"><b>${t('searchEmpty')}</b></div>`;
+}
+
+/* ---------- 侧栏 ---------- */
+function renderSide(){
+  const alerts = openAlerts().slice().sort((a,b) => levelRank(a.level) - levelRank(b.level));
+  $('#sideAlerts').innerHTML = alerts.length ? alerts.slice(0,4).map(a => `<div class="side-alert ${a.level.toLowerCase()}" data-side-alert="${a.id}">
+    <span class="bar"></span>
+    <div style="min-width:0">
+      <div class="t ellipsis">${esc(alertTitle(a))}</div>
+      <div class="m">${a.level} · ${a.time} · ${esc(a.scope)}</div>
+    </div>
+  </div>`).join('') : `<div style="font-size:11px;color:var(--dim);padding:6px">${t('emptyAlert')}</div>`;
+  $('#policyList').innerHTML = `
+    <div>平台零售限价 · 飞天茅台<span>今日 10:00 生效 · P0</span></div>
+    <div>年份酒标签规范征求意见<span>11 月 18 日截止 · P1</span></div>
+    <div>进口葡萄酒关税调整<span>12 月 1 日实施 · P1</span></div>`;
+  const navs = [
+    ['all', t('all'), STATE.spirits.length],
+    ['store', t('whStore'), STATE.spirits.filter(s => s.inv.store > 0).length],
+    ['wh', t('whWarehouse'), STATE.spirits.filter(s => s.inv.wh > 0).length],
+    ['transit', t('whTransit'), STATE.spirits.filter(s => s.inv.transit > 0).length],
+    ['consign', t('whConsign'), STATE.spirits.filter(s => s.inv.consign > 0).length],
+    ['todo', t('needAction'), STATE.spirits.filter(s => status(s) !== 'ok').length]
+  ];
+  $('#sideNav').innerHTML = navs.map(([k, label, n], i) =>
+    `<div class="nav-item ${i===0?'on':''}" data-nav="${k}"><span>${label}</span><span class="n">${n}</span></div>`).join('');
+  $('#sideFav').innerHTML = STATE.fav.length ? STATE.fav.map(id => {
+    const sp = STATE.byId[id];
+    if (!sp) return '';
+    return `<div class="nav-item" data-fav="${id}"><span class="ellipsis">${name(sp)}</span><span class="n">¥${fmt(sp.ref)}</span></div>`;
+  }).join('') : `<div style="font-size:11px;color:var(--dim);padding:6px">${t('emptyFav')}</div>`;
+}
+
+/* ---------- 详情 ---------- */
+let chartRange = 30, chartTable = false;
+function detailHTML(sp, mobile){
+  const st = status(sp);
+  const chans = [
+    ['一批商', 0.97], ['二批商', 1.0], ['电商自营', 1.12], ['线下门店', 0.93]
+  ].map(([label, k]) => ({label: STATE.lang === 'zh' ? label : ({'一批商':'Wholesaler A','二批商':'Wholesaler B','电商自营':'E-commerce','线下门店':'Offline store'})[label], price: Math.round(sp.ref * k)}))
+    .sort((a,b) => a.price - b.price);
+  const flows = STATE.flows.filter(f => f.sp === sp.id).slice(0, 6);
+  const ranges = mobile ? [30] : [30, 90, 360];
+  const data = series(sp, chartRange);
+  const rows = [
+    [t('stockAfter'), caseText(total(sp))],
+    [t('holdCost'), '¥' + fmt(sp.cost)],
+    [t('priceNow'), '¥' + fmt(sp.ref)],
+    [t('pnl'), (pnl(sp) >= 0 ? '+' : '−') + '¥' + fmt(Math.abs(pnl(sp)))],
+    [t('safety'), caseText(sp.safety)],
+    [t('autoTh'), t('thBasis').split('，')[0]]
+  ];
+  const watched = STATE.fav.includes(sp.id);
+  return `
+    <div class="p-title">${name(sp)}<button class="fav-btn ${watched?'on':''}" data-fav-toggle="${sp.id}">${watched ? (STATE.lang==='zh'?'已关注':'Watched') : (STATE.lang==='zh'?'关注':'Watch')}</button></div>
+    <div class="p-sub">${brand(sp)} · ${sp.spec} · <span class="tag ${st}" style="vertical-align:1px">${t(st)}</span></div>
+    <div class="p-block">
+      <div class="p-rows">${rows.map(([k,v]) => `<div class="p-row"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    </div>
+    <div class="p-block">
+      <h4>${t('chart')} · ${chartRange} ${STATE.lang==='zh'?'日':'D'}
+        <span class="rng">
+          ${ranges.map(d => `<button data-range="${d}" class="${chartRange===d?'on':''}">${d}${STATE.lang==='zh'?'日':'D'}</button>`).join('')}
+          <button data-chartmode="1" class="${chartTable?'on':''}">${t('chartTable')}</button>
+        </span>
+      </h4>
+      ${chartSVG(data, 300, 96, 'c' + sp.id, chartTable)}
+    </div>
+    <div class="p-block">
+      <h4>${t('chTitle')}</h4>
+      ${chans.map((c, i) => `<div class="ch ${i===0?'best':''}">
+        <span class="ty">${c.label}</span>${i===0?`<span class="lo">${STATE.lang==='zh'?'最低':'LOW'}</span>`:''}
+        <span class="pr">¥${fmt(c.price)}</span>
+      </div>`).join('')}
+      <div class="hint" style="margin-top:6px">${t('source')} · ${t('updated')} 13:30</div>
+    </div>
+    <div class="p-block">
+      <h4>${t('flowTitle')}</h4>
+      ${flows.length ? flows.map(f => {
+        const ty = f.type === 'in' ? ['in', STATE.lang==='zh'?'入库':'IN'] : f.type === 'out' ? ['out', STATE.lang==='zh'?'出库':'OUT'] : f.type === 'mv' ? ['mv', STATE.lang==='zh'?'调拨':'MOVE'] : ['ck', STATE.lang==='zh'?'盘点':'COUNT'];
+        return `<div class="flow">
+          <span class="ty ${ty[0]}">${ty[1]}</span>
+          <div class="ds"><div class="n">${f.type === 'in' ? (STATE.lang==='zh'?'到货入库':'Stock in') : f.type === 'out' ? (STATE.lang==='zh'?'客户提货':'Stock out') : (STATE.lang==='zh'?'库存更正':'Adjustment')}</div>
+            <div class="s">${whName(f.wh)} · ${new Date(f.time).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})} · ${STATE.lang==='zh'?'单价':'@'} ¥${fmt1(f.price)}</div></div>
+          <span class="qty ${f.qty>=0?'up':'down'}">${f.qty>=0?'+':''}${caseText(Math.abs(f.qty))}</span>
+        </div>`;
+      }).join('') : `<div class="hint">${t('noFlow')}</div>`}
+    </div>
+    ${STATE.compare.length >= 2 ? `<div class="p-block"><h4>${t('compareTitle')} (${STATE.compare.length})</h4>
+      ${STATE.compare.map(id => { const c = STATE.byId[id]; return `<div class="compare-row"><span>${name(c)}</span><span>¥${fmt(c.cost)}</span><span>¥${fmt(c.ref)}</span></div>`; }).join('')}
+    </div>` : ''}`;
+}
+function bindDetail(root, sp, mobile){
+  root.querySelectorAll('[data-range]').forEach(b => b.onclick = e => {
+    e.stopPropagation(); chartRange = +b.dataset.range;
+    mobile ? openDetail(sp) : renderPanel();
+  });
+  root.querySelectorAll('[data-chartmode]').forEach(b => b.onclick = e => {
+    e.stopPropagation(); chartTable = !chartTable;
+    mobile ? openDetail(sp) : renderPanel();
+  });
+  const fav = root.querySelector('[data-fav-toggle]');
+  if (fav) fav.onclick = e => {
+    e.stopPropagation();
+    STATE.fav.includes(sp.id) ? STATE.fav = STATE.fav.filter(x => x !== sp.id) : STATE.fav.push(sp.id);
+    persist(); renderSide();
+    mobile ? openDetail(sp) : renderPanel();
+  };
+}
+function renderPanel(){
+  if (!STATE.selected){
+    const sp = filtered()[0] || STATE.spirits[0];
+    STATE.selected = sp.id;
+  }
+  const sp = STATE.byId[STATE.selected];
+  if (!sp) return;
+  $('#panelBody').innerHTML = detailHTML(sp, false);
+  bindDetail($('#panelBody'), sp, false);
+}
+function openDetail(sp){
+  STATE.selected = sp.id;
+  renderPanel();
+  $('#detailBody').innerHTML = detailHTML(sp, true);
+  bindDetail($('#detailBody'), sp, true);
+  openSheet('detailSheet');
+}
+/* ---------- 浮层 ---------- */
+function openSheet(id){ $('#backdrop').classList.add('on'); $('#' + id).classList.add('on'); }
+function closeAll(){
+  $('#backdrop').classList.remove('on');
+  $$('.sheet').forEach(s => s.classList.remove('on'));
+  $('#alertModal').classList.remove('on');
+  $('#p1pop').classList.remove('on');
+  if (STATE.pendingP1){
+    const a = STATE.pendingP1;
+    STATE.pendingP1 = null;
+    if (STATE.view === 'stock') setTimeout(() => showP1(a), 360);
+  }
+}
+let toastTimer = null, undoDeadline = 0, undoTick = null;
+function showToast(html, undoable){
+  const el = $('#toast');
+  clearTimeout(toastTimer); clearInterval(undoTick);
+  el.innerHTML = html + (undoable ? ` <button id="undoBtn">${t('undo')} <span id="undoSec">60</span>s</button>` : '');
+  el.classList.add('on');
+  if (undoable){
+    undoDeadline = Date.now() + 60000;
+    undoTick = setInterval(() => {
+      const left = Math.max(0, Math.ceil((undoDeadline - Date.now()) / 1000));
+      const s = $('#undoSec');
+      if (s) s.textContent = left;
+      if (left <= 0){ clearInterval(undoTick); STATE.undo = null; el.classList.remove('on'); }
+    }, 1000);
+    $('#undoBtn').onclick = () => {
+      if (STATE.undo){
+        STATE.spirits = STATE.undo.spirits;
+        STATE.inv = STATE.undo.inv;
+        STATE.flows = STATE.undo.flows;
+        persist(); renderAll();
+        showToast(t('undo') + ' · ' + t('confirmUndo'));
+        STATE.undo = null;
+      }
+    };
+  } else {
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  }
+}
+
+/* ---------- 记一笔 ---------- */
+let recType = 'in';
+function fillRecord(){
+  const opts = STATE.spirits.map(sp => `<option value="${sp.id}">${name(sp)} · ${sp.spec}</option>`).join('');
+  $('#recSpirit').innerHTML = opts;
+  const whOpts = WH.map(k => `<option value="${k}">${whName(k)}</option>`).join('');
+  $('#recWh').innerHTML = whOpts;
+  $('#recTo').innerHTML = whOpts;
+  $('#recTo').value = 'wh';
+}
+function syncRecord(){
+  const sp = STATE.byId[$('#recSpirit').value] || STATE.spirits[0];
+  $('#recordStockHint').textContent = caseText(total(sp));
+  $$('#recType button').forEach(b => b.classList.toggle('on', b.dataset.rt === recType));
+  $('#recToWrap').hidden = recType !== 'move';
+  $('#recPriceWrap').hidden = recType === 'move' || recType === 'check';
+  $('#priceLabel').textContent = recType === 'out' ? t('fPrice') : t('fCost');
+  $('#recSubmit').textContent = recType === 'in' ? t('confirmIn') : recType === 'out' ? t('confirmOut') : recType === 'move' ? t('confirmMove') : t('confirmCheck');
+  $('#recNoteWrap').hidden = recType === 'check';
+  const priceEl = $('#recPrice');
+  if (recType === 'in') priceEl.value = sp.cost;
+  else if (recType === 'out') priceEl.value = sp.ref;
+  const c = +$('#recCase').value || 0, b = +$('#recBottle').value || 0;
+  const qty = c * 6 + b;
+  if (recType === 'in'){
+    $('#recSum').innerHTML = `<span>${t('stockAfter')}</span><b>${caseText(total(sp))} → ${caseText(total(sp) + qty)}</b>`;
+  } else if (recType === 'out'){
+    const profit = (sp.ref - sp.cost) * qty;
+    $('#recSum').innerHTML = `<span>${t('profit')}</span><b class="${profit>=0?'up':'down'}">¥${fmt(profit)}</b>`;
+  } else if (recType === 'move'){
+    $('#recSum').innerHTML = `<span>${t('stockAfter')}</span><b>${caseText(total(sp))}</b>`;
+  } else {
+    $('#recSum').innerHTML = `<span>${t('diff')}</span><b>${caseText(qty - total(sp))}</b>`;
+  }
+}
+function openRecord(spId){
+  recType = 'in';
+  fillRecord();
+  if (spId) $('#recSpirit').value = spId;
+  $('#recCase').value = 1;
+  $('#recBottle').value = 0;
+  $('#recNote').value = '';
+  syncRecord();
+  closeAll();
+  setTimeout(() => openSheet('recordSheet'), 20);
+}
+function submitRecord(){
+  const sp = STATE.byId[$('#recSpirit').value];
+  const wh = $('#recWh').value, to = $('#recTo').value;
+  const c = Math.max(0, +$('#recCase').value || 0), b = Math.max(0, +$('#recBottle').value || 0);
+  const qty = c * 6 + b;
+  const price = +$('#recPrice').value || 0;
+  const note = esc($('#recNote').value.trim());
+  if (qty <= 0){ showToast(STATE.lang==='zh'?'请输入数量':'Enter a quantity'); return; }
+  if (recType === 'out' && qty > sp.inv[wh]){ showToast(STATE.lang==='zh'?'出库数量超过当前仓位库存':'Not enough stock in this location'); return; }
+  if (recType === 'move' && qty > sp.inv[wh]){ showToast(STATE.lang==='zh'?'调拨数量超过当前仓位库存':'Not enough stock to transfer'); return; }
+
+  STATE.undo = {
+    spirits: JSON.parse(JSON.stringify(STATE.spirits.map(s => ({id:s.id, inv:s.inv, cost:s.cost, ref:s.ref, safety:s.safety, flag:s.flag, zh:s.zh, en:s.en, brandZh:s.brandZh, brandEn:s.brandEn, spec:s.spec, cat:s.cat, chg:s.chg})))),
+    inv: JSON.parse(JSON.stringify(STATE.inv)),
+    flows: STATE.flows.slice()
+  };
+  // keep series cache alive
+  const cache = {};
+  STATE.spirits.forEach(s => cache[s.id] = s._series);
+
+  const now = Date.now();
+  let msg = '';
+  if (recType === 'in'){
+    const oldTotal = total(sp);
+    const newTotal = oldTotal + qty;
+    sp.cost = Math.round(((sp.cost * oldTotal) + price * qty) / Math.max(1, newTotal) * 10) / 10;
+    sp.inv[wh] += qty;
+    STATE.flows.unshift({id:'n' + now, sp:sp.id, type:'in', wh, qty, price, time:now, note});
+    msg = `${STATE.lang==='zh'?'已入库':'Stocked in'} ${caseText(qty)} · ${t('stockAfter')} ${caseText(total(sp))}`;
+  } else if (recType === 'out'){
+    sp.inv[wh] -= qty;
+    const profit = (price - sp.cost) * qty;
+    STATE.flows.unshift({id:'n' + now, sp:sp.id, type:'out', wh, qty:-qty, price, time:now, note});
+    msg = `${STATE.lang==='zh'?'已出库':'Stocked out'} ${caseText(qty)} · ${t('profit')} ¥${fmt(profit)}`;
+  } else if (recType === 'move'){
+    if (wh === to){ showToast(STATE.lang==='zh'?'调出与调至仓位不能相同':'Choose two different locations'); return; }
+    sp.inv[wh] -= qty; sp.inv[to] += qty;
+    STATE.flows.unshift({id:'n' + now + 'a', sp:sp.id, type:'mv', wh, qty:-qty, price:sp.cost, time:now, note});
+    STATE.flows.unshift({id:'n' + now + 'b', sp:sp.id, type:'mv', wh:to, qty, price:sp.cost, time:now, note});
+    msg = `${STATE.lang==='zh'?'已调拨':'Transferred'} ${caseText(qty)} · ${whName(wh)} → ${whName(to)}`;
+  } else {
+    const diff = qty - total(sp);
+    sp.inv[wh] = Math.max(0, sp.inv[wh] + diff);
+    STATE.flows.unshift({id:'n' + now, sp:sp.id, type:'ck', wh, qty:diff, price:sp.cost, time:now, note:''});
+    msg = `${STATE.lang==='zh'?'盘点完成':'Count saved'} · ${t('diff')} ${diff >= 0 ? '+' : ''}${caseText(Math.abs(diff))}`;
+  }
+  STATE.spirits.forEach(s => s._series = cache[s.id]);
+  STATE.undo.data = {spirits: JSON.parse(JSON.stringify(STATE.spirits.map(s => ({id:s.id, inv:s.inv, cost:s.cost}))))};
+  persist();
+  closeAll();
+  renderAll();
+  showToast(msg, true);
+}
+
+/* ---------- P0 / P1 ---------- */
+function showP0(a){
+  $('#p0Type').textContent = a.type === 'policy' ? (STATE.lang==='zh'?'政策变更':'POLICY') : (STATE.lang==='zh'?'价格异常':'PRICE');
+  $('#p0Title').textContent = alertTitle(a);
+  $('#p0Reason').innerHTML = alertReason(a);
+  const rows = [
+    [STATE.lang==='zh'?'涉及范围':'Scope', a.scope],
+    [STATE.lang==='zh'?'系统阈值':'Threshold', a.threshold],
+    [t('source'), a.source],
+    [t('updated'), a.updated]
+  ];
+  $('#p0Grid').innerHTML = rows.map(([k,v]) => `<div><label>${esc(k)}</label><span>${esc(v)}</span></div>`).join('');
+  $('#p0Detail').onclick = () => { closeAll(); const sp = STATE.byId[a.sp]; if (sp) openDetail(sp); };
+  $('#backdrop').classList.add('on');
+  $('#alertModal').classList.add('on');
+}
+function showP1(a){
+  $('#p1Type').textContent = a.type === 'stock' ? (STATE.lang==='zh'?'库存预警':'STOCK') : (STATE.lang==='zh'?'价格预警':'PRICE');
+  $('#p1Time').textContent = a.time;
+  $('#p1Title').textContent = alertTitle(a);
+  $('#p1Reason').innerHTML = alertReason(a);
+  $('#p1View').onclick = () => { $('#p1pop').classList.remove('on'); const sp = STATE.byId[a.sp]; if (sp) openDetail(sp); };
+  $('#p1Later').onclick = () => { $('#p1pop').classList.remove('on'); };
+  $('#p1Mute').onclick = () => { a.state = 'done'; $('#p1pop').classList.remove('on'); renderAll(); showToast(t('muteState')); };
+  $('#p1pop').classList.add('on');
+}
+
+/* ---------- 视图切换 ---------- */
+function setView(v){
+  STATE.view = v;
+  $$('.view').forEach(s => s.hidden = s.id !== 'view-' + v);
+  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $$('.side .nav-item').forEach(n => n.classList.remove('on'));
+  closeAll();
+}
+function applyMode(){
+  const wide = window.matchMedia('(min-width:1200px)').matches;
+  const tableWrap = $('#tableWrap'), list = $('#stockList');
+  if (wide && STATE.mode === 'cards'){
+    tableWrap.style.display = 'none';
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = 'repeat(3,1fr)';
+    list.style.padding = '12px 24px 40px';
+    list.style.gap = '12px';
+  } else if (wide){
+    tableWrap.style.display = 'block';
+    list.style.display = 'none';
+    list.removeAttribute('style');
+  } else {
+    tableWrap.removeAttribute('style');
+    list.removeAttribute('style');
+  }
+}
+
+/* ---------- 事件 ---------- */
+function bind(){
+  $$('.tab').forEach(b => b.onclick = () => setView(b.dataset.view));
+  $('#summaryBar').onclick = () => setView('alert');
+  $('#fabRecord').onclick = () => openRecord();
+  $('#deskRecordBtn').onclick = () => openRecord();
+  $('#recordSheet').querySelector('[data-close]').onclick = closeAll;
+  $('#detailSheet').querySelector('[data-close]').onclick = closeAll;
+  $('#backdrop').onclick = closeAll;
+  $$('[data-close-modal]').forEach(b => b.onclick = () => { closeAll(); });
+  $('#refreshBtn').onclick = () => { renderAll(); showToast(STATE.lang==='zh'?'数据已刷新（模拟）':'Refreshed (simulated)'); };
+
+  $('#stockFilters').addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    STATE.filter = b.dataset.filter;
+    STATE.nav = 'all';
+    $$('#sideNav .nav-item').forEach(x => x.classList.remove('on'));
+    renderFilters(); renderStock(); renderTable();
+  });
+  $('#stockList').addEventListener('click', e => {
+    const c = e.target.closest('[data-sp]');
+    if (c) openDetail(STATE.byId[c.dataset.sp]);
+  });
+  $('#tableBody').addEventListener('click', e => {
+    const chk = e.target.closest('[data-cmp]');
+    if (chk){
+      e.stopPropagation();
+      const id = chk.dataset.cmp;
+      if (chk.checked){
+        if (STATE.compare.length >= 6){ chk.checked = false; showToast(STATE.lang==='zh'?'最多对比 6 款':'Up to 6 spirits'); return; }
+        STATE.compare.push(id);
+      } else STATE.compare = STATE.compare.filter(x => x !== id);
+      $('#cmpCount').textContent = STATE.compare.length;
+      renderTable(); renderPanel();
+      return;
+    }
+    const tr = e.target.closest('tr[data-sp]');
+    if (tr){ STATE.selected = tr.dataset.sp; renderTable(); renderPanel(); }
+  });
+  $$('thead th[data-sort]').forEach(th => th.onclick = () => {
+    const k = th.dataset.sort;
+    if (STATE.sort === k) STATE.sortDir *= -1; else { STATE.sort = k; STATE.sortDir = k === 'name' ? 1 : -1; }
+    renderTable();
+  });
+  $('#chkAll').onchange = e => {
+    STATE.compare = e.target.checked ? filtered().slice(0, 6).map(s => s.id) : [];
+    renderTable(); renderPanel();
+  };
+  $('#viewMode').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]');
+    if (!b) return;
+    STATE.mode = b.dataset.mode;
+    $$('#viewMode button').forEach(x => x.classList.toggle('on', x === b));
+    applyMode();
+  });
+  $('#compareBtn').onclick = () => {
+    if (STATE.compare.length < 2){ showToast(STATE.lang==='zh'?'至少选择 2 款酒':'Select at least 2'); return; }
+    renderPanel();
+    showToast(`${t('compareTitle')} · ${STATE.compare.length}`);
+  };
+
+  $('#alertSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-astate]');
+    if (!b) return;
+    STATE.alertState = b.dataset.astate;
+    $$('#alertSeg button').forEach(x => x.classList.toggle('on', x === b));
+    renderAlerts();
+  });
+  $('#alertBody').addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (btn){
+      const a = STATE.alerts.find(x => x.id === btn.dataset.id);
+      if (!a) return;
+      if (btn.dataset.act === 'view'){
+        if (a.type === 'policy') showP0(a);
+        else { const sp = STATE.byId[a.sp]; if (sp) openDetail(sp); }
+      } else if (btn.dataset.act === 'later'){ a.state = 'later'; renderAll(); showToast(t('laterState') + ' · 30 min'); }
+      else if (btn.dataset.act === 'mute'){ a.state = 'done'; renderAll(); showToast(t('muteState')); }
+      return;
+    }
+    const card = e.target.closest('[data-alert]');
+    if (card){ const a = STATE.alerts.find(x => x.id === card.dataset.alert); if (a) { const sp = STATE.byId[a.sp]; if (sp) openDetail(sp); } }
+  });
+  $('#mktList').addEventListener('click', e => {
+    const m = e.target.closest('[data-mkt]');
+    if (m) openDetail(STATE.byId[m.dataset.mkt]);
+  });
+  $('#mktFilters').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]');
+    if (!b) return;
+    STATE.cat = b.dataset.cat;
+    renderMarket();
+  });
+  $$('.lang button').forEach(b => b.onclick = () => {
+    STATE.lang = b.dataset.lang;
+    $$('.lang button').forEach(x => x.classList.toggle('on', x === b));
+    applyI18n(); fillRecord(); syncRecord(); renderAll();
+  });
+  ['topSearch', 'mktSearch'].forEach(id => {
+    const el = $('#' + id);
+    el.addEventListener('input', () => {
+      STATE.q = el.value;
+      $('#topSearch').value = el.value; $('#mktSearch').value = el.value;
+      renderStock(); renderTable(); renderMarket();
+    });
+  });
+  $('#recType').addEventListener('click', e => {
+    const b = e.target.closest('[data-rt]');
+    if (!b) return;
+    recType = b.dataset.rt;
+    syncRecord();
+  });
+  ['recSpirit','recWh','recTo','recCase','recBottle','recPrice'].forEach(id => {
+    $('#' + id).addEventListener('input', syncRecord);
+    $('#' + id).addEventListener('change', syncRecord);
+  });
+  $('#recSubmit').onclick = submitRecord;
+  $('#sideAlerts').addEventListener('click', () => setView('alert'));
+  $('#sideNav').addEventListener('click', e => {
+    const n = e.target.closest('[data-nav]');
+    if (!n) return;
+    STATE.nav = n.dataset.nav;
+    STATE.filter = 'all';
+    $$('#sideNav .nav-item').forEach(x => x.classList.toggle('on', x === n));
+    setView('stock');
+    renderFilters(); renderStock(); renderTable();
+  });
+  $('#sideFav').addEventListener('click', e => {
+    const f = e.target.closest('[data-fav]');
+    if (f) openDetail(STATE.byId[f.dataset.fav]);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+  $('#deskTools').addEventListener('click', e => {
+    if (e.target.id === 'helpBtn'){
+      showToast(STATE.lang==='zh'
+        ? '阈值由系统按 360 日波动率自动设定：价格下限 3%、上限 10%；安全库存 = 日均出库 × 7 天 × 1.5'
+        : 'Thresholds are auto-set from 360-day volatility: 3%–10%; safety stock = avg daily out × 7d × 1.5');
+    } else if (e.target.dataset.i18n === 'importBtn'){ showToast(t('importTip')); }
+    else if (e.target.dataset.i18n === 'exportBtn'){ showToast(t('exportDone')); }
+  });
+  window.addEventListener('resize', applyMode);
+}
+
+/* ---------- 渲染总入口 ---------- */
+function renderAll(){
+  applyI18n();
+  fillRecord();
+  renderSummary();
+  renderKpis();
+  renderFilters();
+  renderStock();
+  renderTable();
+  renderAlerts();
+  renderMarket();
+  renderSide();
+  renderPanel();
+  applyMode();
+  $('#alertSub').textContent = t('alertSub');
+}
+
+/* ---------- 启动 ---------- */
+initData();
+bind();
+renderAll();
+if (!sessionStorage.getItem('cz_seen') && !location.search.includes('nopop')){
+  sessionStorage.setItem('cz_seen', '1');
+  setTimeout(() => showP0(STATE.alerts[0]), 600);
+  setTimeout(() => {
+    if ($('#alertModal').classList.contains('on')) STATE.pendingP1 = STATE.alerts[2];
+    else showP1(STATE.alerts[2]);
+  }, 2200);
+}
+
+</script>
+</body>
+</html>

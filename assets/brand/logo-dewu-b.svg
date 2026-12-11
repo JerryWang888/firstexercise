@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 80" width="260" height="80">
+  <!-- 方案 B：纯字标 + 斜杠（最接近得物风格）-->
+  <!-- 设计思路：
+    1. 完全对齐得物「纯字标 + 品牌符号融入字体」
+    2. 篆书风格的「醇藏」两字：方中有圆、曲笔弧线
+    3. 一条斜杠（用不同角度避开与得物50.4度撞车）
+       得物50.4度 → 醇藏用 45度（库存入库/出库箭头感）
+    4. 色彩：古金 #B8860B 背景 + 深墨 #1A1A1A 字
+       得物用荧光绿 + 黑，但醇藏需要更有窖藏感
+  -->
+  <!-- 左：篆书风格「醇」字 -->
+  <g fill="#1A1A1A">
+    <!-- 西字旁 -->
+    <path d="M20 18 L70 18 Q80 18 80 28 L80 52 Q80 62 70 62 L20 62 Q10 62 10 52 L10 28 Q10 18 20 18 Z" fill="#0C765F"/>
+    <path d="M20 18 Q45 12 70 18 L70 62 Q45 68 20 62 Z" fill="none" stroke="#1A1A1A" stroke-width="3" stroke-linejoin="round"/>
+    <!-- 内部笔画 -->
+    <path d="M30 30 Q45 26 60 30" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <path d="M40 30 Q40 48 40 55" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <path d="M55 30 Q55 48 55 55" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  
+  <!-- 中间：斜杠品牌符号（45度，得物是50.4度，错开）-->
+  <path d="M95 6 L125 68" stroke="#E15A4B" stroke-width="5" stroke-linecap="round" stroke-opacity=".8"/>
+  <path d="M100 4 L130 66" stroke="#0C765F" stroke-width="3" stroke-linecap="round" stroke-dasharray="4,3"/>
+  
+  <!-- 右：篆书风格「藏」字 -->
+  <g fill="#1A1A1A">
+    <!-- 藏字上半（草头+臣） -->
+    <path d="M140 18 Q165 14 190 18 L190 24 Q165 20 140 24 Z"/>
+    <!-- 臣字 -->
+    <path d="M145 26 L185 26 L185 30 L145 30 Z"/>
+    <path d="M145 32 L185 32 L185 36 L145 36 Z"/>
+    <path d="M155 38 L175 38 L175 42 L155 42 Z"/>
+    <!-- 下：弋字底 -->
+    <path d="M150 44 L180 44 L180 52 Q180 58 172 60 L158 60 Q150 58 150 52 Z"/>
+    <!-- 右下：匕首 -->
+    <circle cx="188" cy="54" r="4" fill="#E8C36A"/>
+  </g>
+</svg>

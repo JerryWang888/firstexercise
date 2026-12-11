@@ -1,0 +1,80 @@
+html[data-demo="ledger"]{
+  --bg:#eef1f4;--bg2:#e3e8ed;--bg3:#d6dde5;--bg4:#1c2838;
+  --ink:#18202b;--muted:#4e5d6e;--dim:#637386;
+  --line:rgba(34,54,76,.17);--line2:rgba(34,54,76,.32);
+  --gold:#2458d3;--gold2:#2c63df;--gold3:#506e9f;
+  --up:#c84438;--down:#117a5c;--warn:#a85c13;
+  --serif:"Arial","PingFang SC","Helvetica Neue",sans-serif;
+  --sans:"Arial","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  --sh:none;
+  --bar:rgba(248,250,252,.96);--tabbar:rgba(248,250,252,.97);
+  --ink-strong:#101a27;--accent-ink:#1e4fbf;--on-gold:#fff;
+  --bg-card-a:#fff;--bg-card-b:#f7f9fb;--bg-soft-a:#f8fafc;--bg-soft-b:#edf1f5;
+  --bg-side-a:#e5eaf0;--bg-side-b:#dce3ea;--bg-field:#fff;--bg-field2:#f5f7fa;
+  --bg-table:#fff;--bg-thead:#e8edf2;--bg-sheet-a:#fff;--bg-sheet-b:#edf1f5;
+  --bg-modal-a:#fff;--bg-modal-b:#edf1f5;
+}
+html[data-demo="ledger"] body{background-image:linear-gradient(rgba(31,54,80,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(31,54,80,.035) 1px,transparent 1px);background-size:32px 32px}
+html[data-demo="ledger"] .topbar{border-bottom:2px solid #1e2937;background:#f8fafc}
+html[data-demo="ledger"] .topbar::before{content:"";position:absolute;left:0;top:0;width:120px;height:4px;background:#2458d3}
+html[data-demo="ledger"] .brand-mark{border-radius:0;background:#2458d3;color:#fff;border-color:#2458d3;font-family:var(--sans);font-weight:800}
+html[data-demo="ledger"] .brand-name,html[data-demo="ledger"] .mobile-brand .n{font-weight:800;letter-spacing:.08em}
+html[data-demo="ledger"] .brand-sub{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#4e6176}
+html[data-demo="ledger"] .brand{border-bottom:2px solid #1e2937}
+html[data-demo="ledger"] .top-search input,html[data-demo="ledger"] .search-wrap input{border-radius:0;border:1px solid #738397;box-shadow:3px 3px 0 #d5dde6}
+html[data-demo="ledger"] .btn-gold{border-radius:0;background:#2458d3;box-shadow:3px 3px 0 #b7c5d6}
+html[data-demo="ledger"] .btn-ghost,html[data-demo="ledger"] .icon-btn{border-radius:0;background:#fff}
+html[data-demo="ledger"] .lang{border-radius:0}
+html[data-demo="ledger"] .lang button.on{background:#2458d3}
+html[data-demo="ledger"] .summary{border-radius:0;background:#fff;border:1px solid #8998aa;border-left:6px solid #2458d3}
+html[data-demo="ledger"] .summary.p0{background:#fff3f0;border-color:#b66055;border-left-color:#c84438}
+html[data-demo="ledger"] .summary .dot{border-radius:0;box-shadow:none}
+html[data-demo="ledger"] .summary .go{color:#1e4fbf;font-weight:700}
+html[data-demo="ledger"] .kpis{border-radius:0;background:#c4ced9;border-color:#8797a9}
+html[data-demo="ledger"] .kpi{background:#f8fafc}
+html[data-demo="ledger"] .kpi .v{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;font-weight:700;letter-spacing:-.07em}
+html[data-demo="ledger"] .kpi label{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;text-transform:none}
+html[data-demo="ledger"] .chip{border-radius:0;background:#fff;border-color:#8c9bad;font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+html[data-demo="ledger"] .chip.on{background:#2458d3;border-color:#2458d3}
+html[data-demo="ledger"] .table-wrap{border-radius:0;border:1px solid #8797a9;box-shadow:5px 5px 0 #d3dce5}
+html[data-demo="ledger"] thead th{border-bottom:2px solid #55687d;color:#405268}
+html[data-demo="ledger"] tbody td{border-bottom:1px solid #d7dfe7}
+html[data-demo="ledger"] tbody tr:hover{background:#edf3fc}
+html[data-demo="ledger"] tbody tr.sel{background:#e0eafa}
+html[data-demo="ledger"] .t-name{font-weight:700}
+html[data-demo="ledger"] td.r{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+html[data-demo="ledger"] .tag,html[data-demo="ledger"] .badge{border-radius:0;background:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+html[data-demo="ledger"] .tag.ok{color:#0d674e;border-color:#68a493;background:#e8f4ef}
+html[data-demo="ledger"] .tag.low{color:#a7352d;border-color:#cb8c85;background:#fff0ed}
+html[data-demo="ledger"] .tag.over{color:#8f4f12;border-color:#caa272;background:#fff4e4}
+html[data-demo="ledger"] .tag.slow{color:#526274;border-color:#9aa8b7;background:#eef2f5}
+html[data-demo="ledger"] .mode,html[data-demo="ledger"] .seg{border-radius:0}
+html[data-demo="ledger"] .mode button.on,html[data-demo="ledger"] .seg button.on,html[data-demo="ledger"] .p-block h4 .rng button.on{background:#dbe5f7;color:#1e4fbf}
+html[data-demo="ledger"] .panel{background:#f8fafc;border-left:2px solid #1e2937}
+html[data-demo="ledger"] .panel-in{padding:22px 20px 30px}
+html[data-demo="ledger"] .p-title{font-weight:750;line-height:1.35}
+html[data-demo="ledger"] .p-block{border-top:2px solid #56687b;margin-top:20px;padding-top:16px}
+html[data-demo="ledger"] .p-block h4{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;text-transform:none}
+html[data-demo="ledger"] .p-row b,html[data-demo="ledger"] .ch .pr,html[data-demo="ledger"] .flow .qty{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+html[data-demo="ledger"] .ch{border-radius:0;background:#fff;border-color:#a2afbd}
+html[data-demo="ledger"] .ch.best{background:#e6eefb;border-color:#2458d3;border-left:4px solid #2458d3}
+html[data-demo="ledger"] .card{border-radius:0;background:#fff;border-color:#8797a9;box-shadow:4px 4px 0 #d3dce5}
+html[data-demo="ledger"] .card::after{display:none}
+html[data-demo="ledger"] .c-name{font-weight:700}
+html[data-demo="ledger"] .c-qty .big,html[data-demo="ledger"] .c-foot b,html[data-demo="ledger"] .c-foot .pl{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+html[data-demo="ledger"] .fav-btn{border-radius:0}
+html[data-demo="ledger"] .fab{border-radius:0;background:#2458d3;box-shadow:4px 4px 0 #aabbd0}
+html[data-demo="ledger"] .seg-line,html[data-demo="ledger"] .seg-line button,html[data-demo="ledger"] .m-act .primary,html[data-demo="ledger"] .m-act .ghost{border-radius:0}
+html[data-demo="ledger"] .seg-line button.on,html[data-demo="ledger"] .m-act .primary{background:#2458d3}
+html[data-demo="ledger"] .side-title{font-family:ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;text-transform:none;border-bottom:1px solid #8b9aad;padding-bottom:8px}
+html[data-demo="ledger"] .side-alert,html[data-demo="ledger"] .nav-item{border-radius:0;background:rgba(255,255,255,.55)}
+html[data-demo="ledger"] .nav-item.on{background:#fff;color:#1e4fbf;border-color:#8095b1}
+html[data-demo="ledger"] .policy{border-left:2px solid #7d90a6}
+/* V0.2：服从基底网格（KPI 回顶部通栏、side 回左栏），只保留钛白硬网格皮肤 */
+@media(min-width:1200px){
+  html[data-demo="ledger"] .topbar-in{padding-left:20px;padding-right:20px;gap:12px}
+  html[data-demo="ledger"] #deskTools{display:none}
+  html[data-demo="ledger"] .summary{margin:18px 20px 0}
+  html[data-demo="ledger"] .kpi .v{font-size:24px}
+}
+@media(min-width:1400px){html[data-demo="ledger"] #deskTools{display:flex}}

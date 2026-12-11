@@ -1,0 +1,474 @@
+import { evaluateInventoryAlerts, sortAlerts, type AlertStatus, type InventoryAlert } from '../domain/alerts';
+import { projectInventory } from '../domain/inventory-projector';
+import { resolveReverseMode, reverseEntry } from '../domain/inventory-commands';
+import type {
+  AlertHandle,
+  AlertRule,
+  Clock,
+  Customer,
+  GiftCard,
+  Inventory,
+  LedgerEntry,
+  Product,
+  SalesOrder,
+  SellableWarehouse,
+  StocktakeLine,
+  StocktakeTask,
+  StoreAlertConfig
+} from '../domain/models';
+import { buildSeedLedger } from '../data/demo-ledger';
+import { demoProducts, demoCustomers, demoSalesOrders, demoGiftCards } from '../data/demo';
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface Settings {
+  lang: 'zh' | 'en';
+  watch: string[];
+}
+
+export interface AppState {
+  schemaVersion: 4;
+  products: Product[];
+  entries: LedgerEntry[];
+  customers: Customer[];
+  salesOrders: SalesOrder[];
+  giftCards: GiftCard[];
+  stocktakeTasks: StocktakeTask[];
+  stocktakeLines: StocktakeLine[];
+  /** 门店级预警规则覆盖 */
+  alertConfigs: StoreAlertConfig[];
+  /** 处理记录：alertKey → AlertHandle[] */
+  alertHandles: Record<string, AlertHandle[]>;
+  settings: Settings;
+  acknowledged: Record<string, number>;
+  p0Seen: Record<string, number>;
+  demandBottles: Record<string, number>;
+  seq: number;
+}
+
+const STORAGE_KEY = 'chuncang.state.v2';
+
+function seed(now: number): AppState {
+  const products = demoProducts;
+  const entries = buildSeedLedger(products, now);
+  const customers = demoCustomers(now);
+  const salesOrders = demoSalesOrders(products, customers, entries, now);
+  const giftCards = demoGiftCards(products, entries, now);
+  return {
+    schemaVersion: 4,
+    products,
+    entries,
+    customers,
+    salesOrders,
+    giftCards,
+    stocktakeTasks: [],
+    stocktakeLines: [],
+    alertConfigs: [],
+    alertHandles: {},
+    settings: { lang: 'zh', watch: ['sp1', 'sp2'] },
+    acknowledged: {},
+    p0Seen: {},
+    demandBottles: { sp4: 12 },
+    seq: 0
+  };
+}
+
+function isValidState(value: unknown): value is AppState {
+  if (!value || typeof value !== 'object') return false;
+  const state = value as Partial<AppState>;
+  return (
+    state.schemaVersion === 4 &&
+    Array.isArray(state.products) &&
+    Array.isArray(state.entries) &&
+    Array.isArray(state.customers) &&
+    Array.isArray(state.salesOrders) &&
+    Array.isArray(state.giftCards) &&
+    Array.isArray(state.stocktakeTasks) &&
+    Array.isArray(state.stocktakeLines) &&
+    Array.isArray(state.alertConfigs) &&
+    !!state.alertHandles &&
+    typeof state.seq === 'number' &&
+    !!state.settings
+  );
+}
+
+export class Store {
+  private state: AppState;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    private readonly storage: StorageLike | null,
+    private readonly clock: Clock
+  ) {
+    this.state = this.load();
+  }
+
+  private load(): AppState {
+    const raw = this.storage?.getItem(STORAGE_KEY);
+    if (!raw) return seed(this.clock.now());
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (isValidState(parsed)) {
+        return { ...parsed, p0Seen: parsed.p0Seen ?? {}, demandBottles: parsed.demandBottles ?? {} };
+      }
+    } catch {
+      // 损坏数据不静默覆盖，保留原文由界面提示恢复
+      throw new Error('STORAGE_CORRUPTED');
+    }
+    return seed(this.clock.now());
+  }
+
+  get snapshot(): AppState {
+    return this.state;
+  }
+
+  inventory(entries: readonly LedgerEntry[] = this.state.entries): Inventory {
+    return projectInventory(entries);
+  }
+
+  alerts(now = this.clock.now(), storeId: SellableWarehouse | 'global' = 'global'): InventoryAlert[] {
+    // 1. 合并规则覆盖（先 global，再具体 storeId）
+    const globalOverride = this.state.alertConfigs.filter(c => c.storeId === 'global');
+    const storeOverride = this.state.alertConfigs.filter(c => c.storeId === storeId);
+    const mergedOverrides: Record<string, Partial<AlertRule>> = {};
+    for (const c of globalOverride) mergedOverrides[c.ruleKey] = {
+      thresholdValue: c.thresholdValue,
+      defaultLevel: c.defaultLevel,
+      enabled: c.enabled
+    };
+    for (const c of storeOverride) mergedOverrides[c.ruleKey] = {
+      ...mergedOverrides[c.ruleKey],
+      thresholdValue: c.thresholdValue,
+      defaultLevel: c.defaultLevel,
+      enabled: c.enabled
+    };
+    // 2. 聚合 handles → handledKeys
+    const handledKeys: Record<string, AlertStatus> = {};
+    for (const [key, arr] of Object.entries(this.state.alertHandles)) {
+      if (arr.length > 0) handledKeys[key] = arr[arr.length - 1]!.action;
+    }
+    // 3. 调用 evaluateInventoryAlerts（内置 DEFAULT_ALERT_RULES 会被覆盖）
+    return sortAlerts(
+      evaluateInventoryAlerts({
+        products: this.state.products,
+        inventory: this.inventory(),
+        entries: this.state.entries,
+        demandBottles: this.state.demandBottles,
+        now,
+        storeId,
+        handledKeys
+      })
+    );
+  }
+
+  // ===== 盘点任务 =====
+
+  /** 开始盘点：自动拉取仓库库存商品，创建 StocktakeTask + StocktakeLine 草稿 */
+  startStocktakeTask(warehouse: SellableWarehouse, opts?: { filterCategory?: Product['category']; filterBrand?: string }): { task: StocktakeTask; lines: StocktakeLine[] } {
+    const inventory = this.inventory();
+    const products = this.state.products.filter(p => {
+      if (opts?.filterCategory && p.category !== opts.filterCategory) return false;
+      if (opts?.filterBrand && (p.brandZh ?? p.brandEn) !== opts.filterBrand) return false;
+      const stock = inventory.spirits[p.id];
+      return !!stock && stock.byWarehouse[warehouse] > 0;
+    });
+    const task: StocktakeTask = {
+      id: `st${this.nextId()}`,
+      warehouse,
+      filterCategory: opts?.filterCategory,
+      filterBrand: opts?.filterBrand,
+      status: 'draft',
+      createdAt: this.clock.now()
+    };
+    const lines: StocktakeLine[] = products.map(p => {
+      const bookBottles = inventory.spirits[p.id]!.byWarehouse[warehouse];
+      return {
+        id: `sl${this.nextId()}`,
+        taskId: task.id,
+        spiritId: p.id,
+        bookBottles,
+        physicalBottles: bookBottles,
+        diff: 0
+      };
+    });
+    this.state.stocktakeTasks = [...this.state.stocktakeTasks, task];
+    this.state.stocktakeLines = [...this.state.stocktakeLines, ...lines];
+    this.emit();
+    return { task, lines };
+  }
+
+  /** 更新草稿行的实盘数量（前端实时调用，提交前可以反复改） */
+  updateStocktakeLine(lineId: string, physicalBottles: number, note?: string): void {
+    this.state.stocktakeLines = this.state.stocktakeLines.map(line =>
+      line.id === lineId
+        ? { ...line, physicalBottles, diff: physicalBottles - line.bookBottles, note: note ?? line.note }
+        : line
+    );
+    this.emit();
+  }
+
+  /** 提交盘点任务：批量生成 stocktake LedgerEntry（diff !== 0 的行才生成） */
+  submitStocktakeTask(taskId: string): LedgerEntry[] {
+    const task = this.state.stocktakeTasks.find(t => t.id === taskId);
+    if (!task) throw new Error('TASK_NOT_FOUND');
+    if (task.status !== 'draft') throw new Error('TASK_NOT_DRAFT');
+    const lines = this.state.stocktakeLines.filter(l => l.taskId === taskId);
+    const entries: LedgerEntry[] = [];
+    for (const line of lines) {
+      if (line.diff === 0) continue;
+      const product = this.state.products.find(p => p.id === line.spiritId);
+      if (!product) continue;
+      const entry: LedgerEntry = {
+        id: `e${this.nextId()}`,
+        spiritId: line.spiritId,
+        warehouse: task.warehouse,
+        kind: 'stocktake',
+        bottlesDelta: line.diff,
+        /** 盘盈：按平均成本记账（入库成本 = diff * avgCost）；盘亏：同理但负数 */
+        costDeltaFen: Math.round(line.diff * (this.inventory().spirits[line.spiritId]?.averageCostFen ?? product.referencePriceFen)),
+        stocktakeTaskId: taskId,
+        occurredAt: this.clock.now(),
+        ...(line.note ? { note: line.note } : {})
+      };
+      entries.push(entry);
+    }
+    task.status = 'submitted';
+    task.submittedAt = this.clock.now();
+    this.state.stocktakeTasks = [...this.state.stocktakeTasks];
+    if (entries.length > 0) this.commit(entries);
+    else this.emit();
+    return entries;
+  }
+
+  // ===== 预警处理 =====
+
+  /** 处理或忽略某条预警，追加一条 AlertHandle */
+  handleAlert(key: string, action: AlertHandle['action'], note?: string, handledBy = 'user'): void {
+    const handle: AlertHandle = {
+      alertKey: key,
+      action,
+      note,
+      handledAt: this.clock.now(),
+      handledBy
+    };
+    const existing = this.state.alertHandles[key] ?? [];
+    this.state.alertHandles = { ...this.state.alertHandles, [key]: [...existing, handle] };
+    this.emit();
+  }
+
+  /** 设置门店级预警规则覆盖 */
+  setAlertConfig(cfg: Omit<StoreAlertConfig, 'updatedAt'>): void {
+    const existing = this.state.alertConfigs.find(c => c.storeId === cfg.storeId && c.ruleKey === cfg.ruleKey);
+    const merged: StoreAlertConfig = {
+      ...cfg,
+      updatedAt: this.clock.now()
+    };
+    if (existing) {
+      this.state.alertConfigs = this.state.alertConfigs.map(c =>
+        c.storeId === cfg.storeId && c.ruleKey === cfg.ruleKey ? merged : c
+      );
+    } else {
+      this.state.alertConfigs = [...this.state.alertConfigs, merged];
+    }
+    this.emit();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private persist(): void {
+    this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.state));
+  }
+
+  private emit(): void {
+    this.persist();
+    for (const listener of this.listeners) listener();
+  }
+
+  nextId(): string {
+    this.state.seq += 1;
+    return `e${this.state.seq}`;
+  }
+
+  commit(entries: readonly LedgerEntry[]): void {
+    this.state.entries = [...this.state.entries, ...entries];
+    this.emit();
+  }
+
+  reverse(entryId: string): LedgerEntry[] {
+    const mode = resolveReverseMode(
+      this.state.entries.find(entry => entry.id === entryId)?.occurredAt ?? 0,
+      this.clock.now()
+    );
+    const result = reverseEntry(this.inventory(), this.state.entries, entryId, mode, {
+      now: this.clock.now(),
+      nextId: () => this.nextId()
+    });
+    if (!result.ok) throw new Error(result.error.code);
+    this.commit(result.value);
+    return result.value;
+  }
+
+  // ===== 客户 CRUD =====
+
+  addCustomer(data: Omit<Customer, 'id' | 'createdAt'>): Customer {
+    const customer: Customer = {
+      id: `c${this.nextId()}`,
+      createdAt: this.clock.now(),
+      ...data
+    };
+    this.state.customers = [...this.state.customers, customer];
+    this.emit();
+    return customer;
+  }
+
+  updateCustomer(id: string, patch: Partial<Omit<Customer, 'id' | 'createdAt'>>): void {
+    this.state.customers = this.state.customers.map(c => (c.id === id ? { ...c, ...patch } : c));
+    this.emit();
+  }
+
+  deleteCustomer(id: string): void {
+    this.state.customers = this.state.customers.filter(c => c.id !== id);
+    this.emit();
+  }
+
+  // ===== 销售单 =====
+
+  addSalesOrder(order: Omit<SalesOrder, 'id' | 'status' | 'revenueFen' | 'cogsFen' | 'grossProfitFen' | 'createdAt'>): SalesOrder {
+    const full: SalesOrder = {
+      ...order,
+      id: `so${this.nextId()}`,
+      status: 'pending',
+      revenueFen: 0,
+      cogsFen: 0,
+      grossProfitFen: 0,
+      createdAt: this.clock.now(),
+      orderNo: order.orderNo ?? `SO${String(this.state.seq).padStart(5, '0')}`
+    };
+    this.state.salesOrders = [...this.state.salesOrders, full];
+    this.emit();
+    return full;
+  }
+
+  shipSalesOrder(orderId: string, entries: LedgerEntry[]): void {
+    const order = this.state.salesOrders.find(o => o.id === orderId);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (order.status !== 'pending') throw new Error('ORDER_NOT_PENDING');
+    order.status = 'shipped';
+    order.shippedAt = this.clock.now();
+    // 从 entries 汇总 revenue / cogs / profit
+    let revenueFen = 0;
+    let cogsFen = 0;
+    for (const e of entries) {
+      revenueFen += e.unitPriceFen ? e.unitPriceFen * Math.abs(e.bottlesDelta) : 0;
+      cogsFen += e.cogsFen ?? 0;
+    }
+    order.revenueFen = revenueFen;
+    order.cogsFen = cogsFen;
+    order.grossProfitFen = revenueFen - cogsFen;
+    this.state.salesOrders = [...this.state.salesOrders]; // 触发响应更新
+    this.commit(entries);
+  }
+
+  cancelSalesOrder(orderId: string): void {
+    const order = this.state.salesOrders.find(o => o.id === orderId);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (order.status !== 'pending') throw new Error('ORDER_NOT_PENDING');
+    order.status = 'cancelled';
+    this.state.salesOrders = [...this.state.salesOrders];
+    this.emit();
+  }
+
+  reverseSalesOrder(orderId: string): LedgerEntry[] {
+    const order = this.state.salesOrders.find(o => o.id === orderId);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (order.status !== 'shipped') throw new Error('ORDER_NOT_SHIPPED');
+    const related = this.state.entries.filter(
+      e => e.salesOrderId === orderId && e.reversesEntryId === undefined
+    );
+    if (related.length === 0) throw new Error('NO_SHIPPED_ENTRIES');
+    const allReversed: LedgerEntry[] = [];
+    for (const entry of related) {
+      const mode = resolveReverseMode(entry.occurredAt, this.clock.now());
+      const result = reverseEntry(this.inventory(), this.state.entries, entry.id, mode, {
+        now: this.clock.now(),
+        nextId: () => this.nextId()
+      });
+      if (!result.ok) throw new Error(result.error.code);
+      allReversed.push(...result.value);
+    }
+    order.status = 'reversed';
+    order.reversedAt = this.clock.now();
+    this.state.salesOrders = [...this.state.salesOrders];
+    this.commit(allReversed);
+    return allReversed;
+  }
+
+  // ===== 提货卡 =====
+
+  addGiftCard(card: Omit<GiftCard, 'id' | 'status' | 'createdAt'>): GiftCard {
+    const full: GiftCard = {
+      ...card,
+      id: `g${this.nextId()}`,
+      status: 'active',
+      createdAt: this.clock.now()
+    };
+    this.state.giftCards = [...this.state.giftCards, full];
+    this.emit();
+    return full;
+  }
+
+  updateGiftCard(id: string, patch: Partial<Omit<GiftCard, 'id' | 'createdAt'>>): void {
+    this.state.giftCards = this.state.giftCards.map(g => (g.id === id ? { ...g, ...patch } : g));
+    this.emit();
+  }
+
+  acknowledge(key: string): void {
+    this.state.acknowledged = { ...this.state.acknowledged, [key]: this.clock.now() };
+    this.emit();
+  }
+
+  get p0Seen(): Readonly<Record<string, number>> {
+    return this.state.p0Seen;
+  }
+
+  markP0Seen(key: string): void {
+    this.state.p0Seen = { ...this.state.p0Seen, [key]: this.clock.now() };
+    this.emit();
+  }
+
+  setLang(lang: 'zh' | 'en'): void {
+    this.state.settings = { ...this.state.settings, lang };
+    this.emit();
+  }
+
+  toggleWatch(spiritId: string): void {
+    const watch = this.state.settings.watch.includes(spiritId)
+      ? this.state.settings.watch.filter(id => id !== spiritId)
+      : [...this.state.settings.watch, spiritId];
+    this.state.settings = { ...this.state.settings, watch };
+    this.emit();
+  }
+
+  resetDemo(): void {
+    this.state = seed(this.clock.now());
+    this.emit();
+  }
+}
+
+export function browserStorage(): StorageLike | null {
+  try {
+    const probe = '__cz_probe__';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}

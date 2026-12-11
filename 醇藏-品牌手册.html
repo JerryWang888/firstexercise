@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>醇藏 · 品牌手册</title>
+<style>
+/* ========== 设计 Token ========== */
+:root{
+  --brand:#0C765F;         /* 青瓷绿主色 */
+  --brand-deep:#0A3D32;
+  --brand-light:#E8F2EE;
+  --brand-dim:#52746A;
+  --ink:#1A2E28;
+  --ink-2:#4A5E58;
+  --ink-3:#7A8E88;
+  --line:#D6E0DC;
+  --bg:#F7FAF8;
+  --card:#FFFFFF;
+  --p0:#E15A4B; --p0-bg:#FDECEA;
+  --p1:#B8862F; --p1-bg:#FBF4E6;
+  --p2:#8A7A63; --p2-bg:#F2EEE8;
+  --ok:#4EA87A; --ok-bg:#E8F5EE;
+  --warn:#B8862F;
+  --page-w:210mm;
+  --page-h:297mm;
+  --page-pad:16mm;
+}
+
+/* ========== 基础 ========== */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#D8E3DD;color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+body{padding:16px 0}
+.serif{font-family:ui-serif,"Noto Serif SC","Songti SC",serif}
+.mono{font-family:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,monospace}
+
+/* ========== A4 页容器 ========== */
+.page{
+  width:var(--page-w);min-height:var(--page-h);
+  margin:12px auto;background:var(--bg);
+  padding:var(--page-pad);
+  position:relative;overflow:hidden;
+  box-shadow:0 4px 24px rgba(10,61,50,.08);
+  page-break-after:always;
+  display:flex;flex-direction:column;
+}
+.page:last-child{page-break-after:auto}
+
+/* 页脚 */
+.page-foot{
+  position:absolute;bottom:10mm;left:var(--page-pad);right:var(--page-pad);
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:8pt;color:var(--ink-3);letter-spacing:.1em;
+}
+.page-foot .pf-logo{display:flex;align-items:center;gap:6px}
+.page-foot .pf-box{width:14px;height:14px;border-radius:3px;background:var(--brand);display:flex;align-items:center;justify-content:center;font-family:"Noto Serif SC",serif;color:#fff;font-size:8px;font-weight:700}
+.page-foot .pf-num{color:var(--brand);font-weight:600}
+
+/* ========== 章节标题（每页顶部） ========== */
+.sec-head{
+  display:flex;align-items:center;gap:12px;
+  margin-bottom:10mm;padding-bottom:6mm;
+  border-bottom:2px solid var(--brand);
+}
+.sec-head .sh-num{
+  background:var(--brand);color:#fff;
+  font-family:"Noto Serif SC",serif;font-weight:700;
+  font-size:22pt;padding:4px 12px;border-radius:4px;min-width:44px;text-align:center;
+}
+.sec-head .sh-title{
+  font-family:"Noto Serif SC",serif;font-size:20pt;font-weight:700;color:var(--brand-deep);letter-spacing:.05em;
+}
+.sec-head .sh-sub{font-size:10pt;color:var(--brand-dim);letter-spacing:.15em;margin-left:auto}
+
+/* ========== 通用内容 ========== */
+.page-body{flex:1;display:flex;flex-direction:column;gap:8mm}
+h3{font-family:"Noto Serif SC",serif;font-size:13pt;color:var(--brand-deep);margin:0 0 3mm;display:flex;align-items:center;gap:8px}
+h3::before{content:"";display:inline-block;width:3mm;height:3mm;background:var(--brand);border-radius:2px;transform:rotate(45deg)}
+p{font-size:10.5pt;line-height:1.8;color:var(--ink)}
+p.lead{font-size:12pt;color:var(--brand-deep);font-weight:500;line-height:1.7}
+
+/* ========== 表格 ========== */
+table{width:100%;border-collapse:collapse;font-size:9.5pt;margin:2mm 0}
+th{background:var(--brand);color:#fff;font-weight:600;padding:3mm 4mm;text-align:left;font-size:9pt;letter-spacing:.05em}
+td{padding:2.5mm 4mm;border-bottom:1px solid var(--line);color:var(--ink)}
+tr:nth-child(even) td{background:#F2F6F3}
+tr:hover td{background:var(--brand-light)}
+
+/* ========== 卡片 ========== */
+.card{background:var(--card);border-radius:6px;padding:6mm;border:1px solid var(--line)}
+.card-grid{display:grid;gap:5mm}
+.card-grid.cols-2{grid-template-columns:1fr 1fr}
+.card-grid.cols-3{grid-template-columns:1fr 1fr 1fr}
+
+/* ========== 颜色色板 ========== */
+.swatches{display:flex;flex-wrap:wrap;gap:3mm}
+.swatch{
+  width:28mm;height:22mm;border-radius:4px;position:relative;overflow:hidden;
+  box-shadow:0 1px 3px rgba(0,0,0,.06);
+}
+.swatch .sw-c{width:100%;height:60%}
+.swatch .sw-l{position:absolute;bottom:2px;left:4px;font-size:8pt;color:#fff;font-weight:500;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.swatch .sw-v{position:absolute;bottom:2px;right:4px;font-size:7.5pt;color:#fff;font-family:monospace;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.swatch.light .sw-l,.swatch.light .sw-v{color:var(--ink);text-shadow:none}
+
+/* ========== 禁止/正确对比 ========== */
+.do-dont{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.dd{border-radius:6px;padding:5mm;font-size:9.5pt}
+.dd.dont{background:#FDECEA;border-left:4px solid var(--p0)}
+.dd.do{background:#E8F5EE;border-left:4px solid var(--ok)}
+.dd .dd-label{font-size:8pt;font-weight:700;letter-spacing:.2em;margin-bottom:2mm}
+.dd.dont .dd-label{color:var(--p0)}
+.dd.do .dd-label{color:var(--ok)}
+
+/* ========== Slogan 大号展示 ========== */
+.slogan-showcase{
+  background:linear-gradient(135deg,var(--brand) 0%,var(--brand-deep) 100%);
+  color:#fff;border-radius:8px;padding:10mm 12mm;text-align:center;
+}
+.slogan-showcase .s-cn{font-family:"Noto Serif SC",serif;font-size:22pt;font-weight:700;letter-spacing:.1em;line-height:1.4}
+.slogan-showcase .s-en{font-size:10pt;letter-spacing:.25em;opacity:.85;margin-top:2mm;font-family:monospace}
+.slogan-showcase .s-tag{display:inline-block;background:rgba(255,255,255,.2);padding:2px 10px;border-radius:20px;font-size:8pt;letter-spacing:.15em;margin-bottom:4mm}
+
+/* ========== Logo 规范区 ========== */
+.logo-demo{display:flex;align-items:center;gap:10mm;padding:8mm;background:#fff;border-radius:8px;border:1px solid var(--line)}
+.logo-demo .lg-mark{width:48px;height:48px;border-radius:8px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:"Noto Serif SC",serif;font-size:28px;font-weight:700}
+.logo-demo .lg-name{font-family:"Noto Serif SC",serif;font-size:18pt;font-weight:700;color:var(--brand-deep);letter-spacing:.02em}
+.logo-demo .lg-sub{font-size:9pt;color:var(--brand-dim);letter-spacing:.18em;font-family:monospace;margin-top:2px}
+.logo-demo.dark{background:#0F1412;border-color:#1E2923}
+.logo-demo.dark .lg-mark{background:#B8A1FF;color:#171022;border-radius:3px}
+.logo-demo.dark .lg-name{color:#E8DFFF}
+.logo-demo.dark .lg-sub{color:#9B90AD}
+
+/* ========== 功能色条 ========== */
+.level-strip{display:flex;gap:4mm}
+.level{flex:1;border-radius:6px;padding:5mm;text-align:center;color:#fff}
+.level .lv-c{font-size:20pt;font-weight:700;font-family:"Noto Serif SC",serif}
+.level .lv-e{font-size:9pt;letter-spacing:.15em;opacity:.9;margin-top:2mm}
+.level.p0{background:var(--p0)}
+.level.p1{background:var(--p1)}
+.level.p2{background:var(--p2)}
+
+/* ========== 水印 ========== */
+.page::before{
+  content:"醇";
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-family:"Noto Serif SC",serif;font-weight:700;font-size:300pt;
+  color:rgba(12,118,95,.03);pointer-events:none;z-index:0;
+  user-select:none;
+}
+.page>*:not(.page-foot):not(::before){position:relative;z-index:1}
+
+/* ========== 封面 ========== */
+.cover{background:linear-gradient(160deg,#0A3D32 0%,#0C765F 40%,#149B7F 100%);color:#fff;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.cover::before{display:none} /* 封面不加水印 */
+.cover-bg-1{position:absolute;top:-40mm;right:-30mm;width:200mm;height:200mm;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.08) 0%,transparent 70%)}
+.cover-bg-2{position:absolute;bottom:-60mm;left:-20mm;width:180mm;height:180mm;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 0%,transparent 70%)}
+.cover-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:20mm 20mm}
+.cover-logo-mark{
+  position:absolute;top:18mm;right:20mm;
+  width:72px;height:72px;border-radius:14px;background:#fff;
+  display:flex;align-items:center;justify-content:center;
+}
+.cover-logo-mark span{font-family:"Noto Serif SC",serif;font-weight:700;font-size:42px;color:var(--brand)}
+.cover-label{font-size:8pt;letter-spacing:.3em;opacity:.7;margin-bottom:18mm}
+.cover-title{font-family:"Noto Serif SC",serif;font-size:48pt;font-weight:700;letter-spacing:.08em;line-height:1.1}
+.cover-title .en{font-size:14pt;letter-spacing:.4em;opacity:.65;font-weight:400;margin-top:6mm;font-family:monospace}
+.cover-slogan{font-size:16pt;letter-spacing:.15em;margin:16mm 0 4mm;opacity:.9}
+.cover-tagline{font-size:10pt;letter-spacing:.1em;opacity:.65;font-family:monospace}
+.cover-bottom{display:flex;justify-content:space-between;align-items:flex-end;margin-top:auto;padding-top:20mm;border-top:1px solid rgba(255,255,255,.15)}
+.cover-foot-left{font-size:8pt;letter-spacing:.2em;opacity:.6}
+.cover-foot-right{font-size:9pt;letter-spacing:.15em;opacity:.8;text-align:right}
+
+/* ========== 目录页 ========== */
+.toc{display:flex;flex-direction:column}
+.toc-title{font-family:"Noto Serif SC",serif;font-size:28pt;color:var(--brand-deep);margin-bottom:8mm}
+.toc-title small{font-size:10pt;letter-spacing:.3em;color:var(--brand-dim);display:block;margin-top:2mm}
+.toc-list{flex:1;display:flex;flex-direction:column;justify-content:center}
+.toc-item{display:flex;align-items:baseline;gap:6mm;padding:4mm 0;border-bottom:1px dashed var(--line)}
+.toc-num{font-family:"Noto Serif SC",serif;font-weight:700;font-size:16pt;color:var(--brand);min-width:22mm}
+.toc-name{font-family:"Noto Serif SC",serif;font-size:13pt;color:var(--ink);flex:1}
+.toc-sub{font-size:9pt;color:var(--ink-3);font-family:monospace}
+
+/* ========== 价值观方块 ========== */
+.value-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}
+.value-item{
+  background:#fff;border-radius:8px;padding:6mm 4mm;text-align:center;
+  border-top:3px solid var(--brand);
+}
+.value-item .vi-c{font-family:"Noto Serif SC",serif;font-size:16pt;color:var(--brand-deep);font-weight:700}
+.value-item .vi-e{font-size:8pt;color:var(--brand);letter-spacing:.2em;margin:1mm 0 3mm;font-family:monospace}
+.value-item .vi-d{font-size:9pt;color:var(--ink-2);line-height:1.6}
+
+/* ========== Slogan 多层级展示 ========== */
+.slogan-tier{display:flex;flex-direction:column;gap:4mm}
+.st-row{display:flex;align-items:center;gap:5mm;background:#fff;border-radius:6px;padding:5mm 6mm;border-left:4px solid var(--brand)}
+.st-row .st-tag{font-size:7.5pt;color:#fff;background:var(--brand);padding:2px 8px;border-radius:3px;letter-spacing:.15em;white-space:nowrap}
+.st-row .st-cn{font-family:"Noto Serif SC",serif;font-size:13pt;font-weight:700;color:var(--ink)}
+.st-row .st-en{font-size:8.5pt;color:var(--ink-3);font-family:monospace;margin-left:auto;letter-spacing:.1em}
+
+/* ========== 反例卡片 ========== */
+.red-grid{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.red-item{background:#fff;border-radius:6px;padding:5mm;border-left:3px solid var(--p0);font-size:9.5pt}
+.red-item .r-tag{color:var(--p0);font-weight:700;font-size:8pt;letter-spacing:.15em;margin-bottom:2mm}
+.red-item .r-text{color:var(--ink);line-height:1.6}
+.red-item.ok{border-left-color:var(--ok)}
+.red-item.ok .r-tag{color:var(--ok)}
+
+/* ========== 字体展示 ========== */
+.font-demo{background:#fff;border-radius:6px;padding:6mm;border:1px solid var(--line)}
+.font-row{display:flex;align-items:center;gap:6mm;padding:2mm 0;border-bottom:1px solid var(--line)}
+.font-row:last-child{border-bottom:none}
+.font-row .fr-tag{min-width:30mm;font-size:8pt;color:var(--ink-3);letter-spacing:.15em}
+.font-row .fr-v{flex:1;font-size:14pt;color:var(--ink)}
+.font-row .fr-v.mono{font-family:ui-monospace,Menlo,monospace}
+.font-row .fr-v.serif{font-family:"Noto Serif SC",serif}
+
+/* ========== 主题色板大展示 ========== */
+.theme-block{background:#fff;border-radius:8px;padding:6mm;border:1px solid var(--line)}
+.theme-row{display:flex;gap:3mm;margin-bottom:4mm}
+.theme-row:last-child{margin-bottom:0}
+.theme-box{flex:1;border-radius:4px;padding:4mm 3mm;min-height:34mm;display:flex;flex-direction:column;justify-content:flex-end;font-size:8pt;font-family:monospace;border:1px solid rgba(0,0,0,.08)}
+.theme-box.light{color:var(--ink);border-color:rgba(0,0,0,.12)}
+.theme-box.dark{color:#fff}
+.theme-box .tx{opacity:.6;font-size:7pt;margin-top:1mm}
+
+/* ========== 域名/资产 ========== */
+.asset-card{background:#fff;border-radius:6px;padding:5mm 6mm;border:1px solid var(--line);display:flex;align-items:center;gap:5mm}
+.asset-card .as-mark{width:32px;height:32px;border-radius:6px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-size:7pt;font-weight:700}
+.asset-card .as-name{font-size:12pt;font-weight:600;color:var(--ink)}
+.asset-card .as-meta{font-size:9pt;color:var(--ink-3);font-family:monospace;margin-top:1px}
+.asset-card .as-badge{margin-left:auto;background:var(--ok-bg);color:var(--ok);font-size:7.5pt;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:.1em}
+
+/* ========== 打印样式 ========== */
+@media print{
+  body{background:#D8E3DD;padding:0}
+  .page{box-shadow:none;margin:0;width:var(--page-w);min-height:auto}
+  .page::before{font-size:180pt}
+}
+@media screen and (max-width:900px){
+  .page{width:auto;margin:8px;box-shadow:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ========== 封面 ========== -->
+<section class="page cover">
+  <div class="cover-bg-1"></div>
+  <div class="cover-bg-2"></div>
+  <div class="cover-grid"></div>
+  <div class="cover-logo-mark"><span>醇</span></div>
+  <div>
+    <div class="cover-label">BRAND BOOK · V1.0 · 2026.12</div>
+    <h1 class="cover-title">醇藏<br>CHUNCANG<span class="en">CELLAR · STOCK · WINE</span></h1>
+    <div class="cover-slogan">藏得明白，赚得踏实</div>
+    <div class="cover-tagline">Know your stock, earn steady · Wine Stock Butler</div>
+  </div>
+  <div class="cover-bottom">
+    <div class="cover-foot-left">醇藏 · 品牌手册 · Brand Book</div>
+    <div class="cover-foot-right">chuncangapp.com<br>藏货管家</div>
+  </div>
+</section>
+
+<!-- ========== 目录 ========== -->
+<section class="page toc">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span class="pf-num">— 目录 / TABLE OF CONTENTS —</span></div>
+  <div class="toc-title">目录<small>CONTENTS</small></div>
+  <div class="toc-list">
+    <div class="toc-item"><span class="toc-num">01</span><span class="toc-name">品牌核心</span><span class="toc-sub">Brand Core</span></div>
+    <div class="toc-item"><span class="toc-num">02</span><span class="toc-name">品牌语言</span><span class="toc-sub">Brand Language</span></div>
+    <div class="toc-item"><span class="toc-num">03</span><span class="toc-name">Logo 系统</span><span class="toc-sub">Logo System</span></div>
+    <div class="toc-item"><span class="toc-num">04</span><span class="toc-name">色彩系统</span><span class="toc-sub">Color System</span></div>
+    <div class="toc-item"><span class="toc-num">05</span><span class="toc-name">字体系统</span><span class="toc-sub">Typography</span></div>
+    <div class="toc-item"><span class="toc-num">06</span><span class="toc-name">应用规范</span><span class="toc-sub">Applications</span></div>
+    <div class="toc-item"><span class="toc-num">07</span><span class="toc-name">品牌资产清单</span><span class="toc-sub">Assets</span></div>
+    <div class="toc-item"><span class="toc-num">08</span><span class="toc-name">品牌调性反例</span><span class="toc-sub">Don'ts</span></div>
+    <div class="toc-item"><span class="toc-num">A</span><span class="toc-name">附录：历史约束</span><span class="toc-sub">Appendix</span></div>
+  </div>
+</section>
+
+<!-- ========== 第 1 章：品牌核心 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 01 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">01</span>
+    <span class="sh-title">品牌核心</span>
+    <span class="sh-sub">BRAND CORE</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>品牌信息</h3>
+      <table>
+        <tr><th style="width:30%">项目</th><th>内容</th></tr>
+        <tr><td>中文名</td><td><strong style="color:var(--brand-deep)">醇藏</strong> — 唯一官方中文名，不得写作「陈藏」「纯藏」</td></tr>
+        <tr><td>拉丁拼写</td><td><strong class="monospace">CHUNCANG</strong> — 固定大写，不得写作 CHUNCANG、Chunzang</td></tr>
+        <tr><td>拉丁副标</td><td><strong class="monospace">CHUNCANG · CELLAR</strong> — CELLAR = 酒窖，英文语境下的品牌身份补充</td></tr>
+        <tr><td>主 Slogan</td><td><strong>藏得明白，赚得踏实</strong></td></tr>
+        <tr><td>Logo 副标题</td><td><strong>醇藏——藏货管家</strong></td></tr>
+        <tr><td>域名</td><td class="monospace">chuncangapp.com ✅ 已注册 2026-12-04</td></tr>
+        <tr><td>产品形态</td><td>酒类经营管理 SaaS — 库存记录（基础）+ 风险预警（主力）+ 行情参考（辅助）</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>品牌定位</h3>
+      <p class="lead">醇藏 = 酒类藏货的管理工具 + 风险预警台。</p>
+      <p style="margin-top:3mm">面向酒类经营者——酒商、经销商、门店店主——解决 <strong style="color:var(--brand-deep)">库存记不清、风险发现晚、行情判断靠感觉</strong> 的三个核心痛点。产品不做比价电商、不做送礼推荐、不碰 C 端消费者，定位清晰：<em style="color:var(--brand-deep)">先把每一瓶记准，再第一时间告诉你该补货、该清货还是该停手</em>。</p>
+    </div>
+
+    <div>
+      <h3>品牌价值观</h3>
+      <div class="value-grid">
+        <div class="value-item">
+          <div class="vi-c">真实</div><div class="vi-e">ACCURACY</div>
+          <div class="vi-d">库存数据必须能复算、能追溯，账实相符是底线</div>
+        </div>
+        <div class="value-item">
+          <div class="vi-c">主动</div><div class="vi-e">PROACTIVITY</div>
+          <div class="vi-d">风险不等用户自己翻，主动弹到眼前</div>
+        </div>
+        <div class="value-item">
+          <div class="vi-c">克制</div><div class="vi-e">RESTRAINT</div>
+          <div class="vi-d">行情只做辅助参考，不抢库存和预警的主位</div>
+        </div>
+        <div class="value-item">
+          <div class="vi-c">可靠</div><div class="vi-e">RELIABILITY</div>
+          <div class="vi-d">成本、盈亏、预警阈值全部基于实时台账</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 2 章：品牌语言 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 02 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">02</span>
+    <span class="sh-title">品牌语言</span>
+    <span class="sh-sub">BRAND LANGUAGE</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>Slogan 体系</h3>
+      <div class="slogan-showcase">
+        <span class="s-tag">主 SLOGAN</span>
+        <div class="s-cn">藏得明白，赚得踏实</div>
+        <div class="s-en">KNOW YOUR STOCK, EARN STEADY</div>
+      </div>
+      <div class="slogan-tier" style="margin-top:5mm">
+        <div class="st-row"><span class="st-tag">Logo 副标题</span><span class="st-cn">醇藏——藏货管家</span><span class="st-en">CHUNCANG — Wine Stock Butler</span></div>
+        <div class="st-row"><span class="st-tag">定位句</span><span class="st-cn">风险早预警，藏货更安心</span><span class="st-en">Early alerts, worry-free stock</span></div>
+        <div class="st-row"><span class="st-tag">一句话</span><span class="st-cn">一瓶也有数</span><span class="st-en">Every bottle counts</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:3mm">品牌语气</h3>
+      <div class="do-dont">
+        <div class="dd dont">
+          <div class="dd-label">❌ 不要</div>
+          <div>不说「资产负债表」，不说「阈值触发」，不说「颠覆、革命、平台级」这类大词</div>
+        </div>
+        <div class="dd do">
+          <div class="dd-label">✅ 要</div>
+          <div>说人话——「我的货值多少钱」「该补货了」「这单赚多少」。不用装高端，目标用户是酒类经营者</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3>禁用词清单</h3>
+      <table>
+        <tr><th style="width:30%">禁用</th><th style="width:30%">替代</th><th>原因</th></tr>
+        <tr><td>陈藏 / 纯藏</td><td><strong>醇藏</strong></td><td>错别字 / 非官方中文名</td></tr>
+        <tr><td>CHUNCANG</td><td class="monospace"><strong>CHUNCANG</strong></td><td>固定拉丁拼写</td></tr>
+        <tr><td>电商、商城、比价</td><td>管理、工具、预警</td><td>避免沦为比价平台</td></tr>
+        <tr><td>用户</td><td>藏家、经营者</td><td>更贴近目标人群</td></tr>
+        <tr><td>会员</td><td>账户</td><td>经营工具定位，非社区</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 3 章：Logo 系统 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 03 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">03</span>
+    <span class="sh-title">Logo 系统</span>
+    <span class="sh-sub">LOGO SYSTEM</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>标准构成</h3>
+      <p style="font-size:10pt;color:var(--ink-2)">三组件水平排列，固定顺序不得调换。方章与中文间距 12px，中文与拉丁副标间距 8px（同基线）。</p>
+      <div style="display:flex;align-items:center;gap:12px;padding:8mm;background:#fff;border-radius:8px;border:1px solid var(--line);margin-top:4mm">
+        <div style="width:56px;height:56px;border-radius:12px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:34px;font-weight:700">醇</div>
+        <div style="line-height:1.1">
+          <div style="font-family:'Noto Serif SC',serif;font-size:22px;font-weight:700;color:var(--brand-deep);letter-spacing:.02em">醇藏</div>
+          <div style="font-size:10px;color:var(--brand-dim);letter-spacing:.18em;font-family:monospace;margin-top:4px">CHUNCANG · CELLAR</div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <div style="text-align:center"><div style="font-size:7pt;color:var(--ink-3);letter-spacing:.1em">方章</div><div style="font-size:7pt;color:var(--ink-3)">56×56</div></div>
+          <div style="text-align:center"><div style="font-size:7pt;color:var(--ink-3);letter-spacing:.1em">中文</div><div style="font-size:7pt;color:var(--ink-3)">22pt/serif</div></div>
+          <div style="text-align:center"><div style="font-size:7pt;color:var(--ink-3);letter-spacing:.1em">拉丁</div><div style="font-size:7pt;color:var(--ink-3)">10pt/mono</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3>主题变体</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm">
+        <div class="logo-demo">
+          <div class="lg-mark">醇</div>
+          <div style="line-height:1.2">
+            <div class="lg-name">醇藏</div>
+            <div class="lg-sub">CHUNCANG · CELLAR</div>
+            <div style="font-size:8pt;color:var(--brand);margin-top:3mm;font-weight:600">青瓷经营台 · 日常默认</div>
+          </div>
+        </div>
+        <div class="logo-demo dark">
+          <div class="lg-mark">醇</div>
+          <div style="line-height:1.2">
+            <div class="lg-name">醇藏</div>
+            <div class="lg-sub">CHUNCANG · CELLAR</div>
+            <div style="font-size:8pt;color:#B8A1FF;margin-top:3mm;font-weight:600">黑场风险波谱 · 夜间值守</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3>规范要点</h3>
+      <div class="card-grid cols-3">
+        <div class="card"><strong style="color:var(--brand-deep);font-size:10pt">安全空间</strong><p style="font-size:9pt;color:var(--ink-2);margin-top:2mm">Logo 四周保留至少方章高度一半作为安全空间</p></div>
+        <div class="card"><strong style="color:var(--brand-deep);font-size:10pt">最小尺寸</strong><p style="font-size:9pt;color:var(--ink-2);margin-top:2mm">完整 Logo ≥ 120px，仅方章 ≥ 16px，App 图标 1024×1024</p></div>
+        <div class="card"><strong style="color:var(--brand-deep);font-size:10pt">极简版</strong><p style="font-size:9pt;color:var(--ink-2);margin-top:2mm">方章单独用于 favicon、App 图标、社交媒体头像</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Logo 禁止用法 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 03 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">03</span>
+    <span class="sh-title">Logo 系统 · 禁止用法</span>
+    <span class="sh-sub">DO NOT USE</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>禁止清单</h3>
+      <div class="red-grid">
+        <div class="red-item"><div class="r-tag">❌ DO NOT STRETCH</div><div class="r-text">拉伸、压扁 Logo — 保持原始比例等比缩放</div></div>
+        <div class="red-item"><div class="r-tag">❌ CHANGE MARK</div><div class="r-text">更换方章里的字（如换成「藏」）— 方章固定用「醇」</div></div>
+        <div class="red-item"><div class="r-tag">❌ CHANGE FONT</div><div class="r-text">随意改变字体、字距 — 使用本手册规定值</div></div>
+        <div class="red-item"><div class="r-tag">❌ ADD DECORATION</div><div class="r-text">在方章外加阴影、纹理、渐变 — 保持纯色填充</div></div>
+        <div class="red-item"><div class="r-tag">❌ ABBREVIATE</div><div class="r-text">拉丁副标缩写或改写（如 CHUNCANG APP）— 固定 CHUNCANG · CELLAR</div></div>
+        <div class="red-item"><div class="r-tag">❌ ADD SPACE</div><div class="r-text">中文品牌名分开写（如「醇 藏」）— 二字紧凑排列</div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>单色反白版</h3>
+      <p style="font-size:10pt;color:var(--ink-2);margin-bottom:4mm">当 Logo 出现在彩色或复杂背景上时，方章纯白、中文纯白、拉丁副标半透明白。</p>
+      <div style="background:#1F4D42;border-radius:8px;padding:8mm;display:flex;align-items:center;gap:12mm">
+        <div style="width:56px;height:56px;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;color:var(--brand-deep);font-family:'Noto Serif SC',serif;font-size:34px;font-weight:700">醇</div>
+        <div style="line-height:1.1">
+          <div style="font-family:'Noto Serif SC',serif;font-size:22px;font-weight:700;color:#fff;letter-spacing:.02em">醇藏</div>
+          <div style="font-size:10px;color:rgba(255,255,255,.7);letter-spacing:.18em;font-family:monospace;margin-top:4px">CHUNCANG · CELLAR</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 4 章：色彩系统 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 04 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">04</span>
+    <span class="sh-title">色彩系统</span>
+    <span class="sh-sub">COLOR SYSTEM</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>品牌主色 · 青瓷绿 <span class="monospace" style="font-size:9pt;color:var(--ink-3);font-weight:400">#0C765F</span></h3>
+      <p style="font-size:10pt;color:var(--ink-2)">青瓷绿是日常默认主题的核心色，代表「账实一致、秩序、可靠」。</p>
+      <div class="swatches" style="margin-top:4mm">
+        <div class="swatch"><div class="sw-c" style="background:#0C765F"></div><span class="sw-l">青瓷绿</span><span class="sw-v">#0C765F</span></div>
+        <div class="swatch"><div class="sw-c" style="background:#0A5E4C"></div><span class="sw-l">Hover</span><span class="sw-v">#0A5E4C</span></div>
+        <div class="swatch"><div class="sw-c" style="background:#084638"></div><span class="sw-l">Active</span><span class="sw-v">#084638</span></div>
+        <div class="swatch light"><div class="sw-c" style="background:#E8F2EE;border:1px solid var(--line)"></div><span class="sw-l">Light</span><span class="sw-v">#E8F2EE</span></div>
+        <div class="swatch"><div class="sw-c" style="background:#0A3D32"></div><span class="sw-l">Deep</span><span class="sw-v">#0A3D32</span></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>功能色（跨主题统一）</h3>
+      <p style="font-size:9pt;color:var(--ink-2);margin-bottom:3mm">P0 / P1 / P2 预警颜色跨所有主题保持一致，保证一眼识别。涨价红跌价绿遵循中国股市习惯。</p>
+      <div class="level-strip">
+        <div class="level p0"><div class="lv-c">P0</div><div class="lv-e">CRITICAL · #E15A4B</div></div>
+        <div class="level p1"><div class="lv-c">P1</div><div class="lv-e">WARNING · #B8862F</div></div>
+        <div class="level p2"><div class="lv-c">P2</div><div class="lv-e">INFO · #8A7A63</div></div>
+        <div class="level" style="background:#4EA87A"><div class="lv-c">OK</div><div class="lv-e">SAFE · #4EA87A</div></div>
+      </div>
+      <table style="margin-top:4mm">
+        <tr><th>级别</th><th>色值</th><th>用途</th></tr>
+        <tr><td><span style="background:var(--p0);color:#fff;padding:1px 8px;border-radius:3px;font-size:8pt;font-weight:700">P0</span></td><td class="monospace">#E15A4B</td><td>断货、政策强变、遮罩弹窗</td></tr>
+        <tr><td><span style="background:var(--p1);color:#fff;padding:1px 8px;border-radius:3px;font-size:8pt;font-weight:700">P1</span></td><td class="monospace">#B8862F</td><td>库存不足、盘点差异</td></tr>
+        <tr><td><span style="background:var(--p2);color:#fff;padding:1px 8px;border-radius:3px;font-size:8pt;font-weight:700">P2</span></td><td class="monospace">#8A7A63</td><td>超储、滞销</td></tr>
+        <tr><td><span style="background:var(--ok);color:#fff;padding:1px 8px;border-radius:3px;font-size:8pt;font-weight:700">OK</span></td><td class="monospace">#4EA87A</td><td>正常库存、成本线、已处理</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 主题色板 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 04 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">04</span>
+    <span class="sh-title">色彩系统 · 主题色板</span>
+    <span class="sh-sub">THEME PALETTES</span>
+  </div>
+  <div class="page-body">
+    <div class="theme-block">
+      <h3 style="margin-bottom:3mm">青瓷经营台 <span class="monospace" style="font-size:9pt;color:var(--ink-3);font-weight:400">?theme=celadon · 默认</span></h3>
+      <div class="theme-row">
+        <div class="theme-box light" style="background:#F4F7F5"><span>主背景 BG</span><div class="tx">#F4F7F5</div></div>
+        <div class="theme-box light" style="background:#FFFFFF"><span>卡片 Card</span><div class="tx">#FFFFFF</div></div>
+        <div class="theme-box light" style="background:#E8EFEB"><span>侧栏 Sidebar</span><div class="tx">#E8EFEB</div></div>
+        <div class="theme-box" style="background:#1A2E28"><span>主文字 Ink</span><div class="tx">#1A2E28</div></div>
+        <div class="theme-box" style="background:#0C765F"><span>Brand 青瓷绿</span><div class="tx">#0C765F</div></div>
+      </div>
+    </div>
+
+    <div class="theme-block">
+      <h3 style="margin-bottom:3mm">黑场风险波谱 <span class="monospace" style="font-size:9pt;color:var(--ink-3);font-weight:400">?theme=spectrum · 夜间</span></h3>
+      <div class="theme-row">
+        <div class="theme-box dark" style="background:#0F0C14"><span>主背景 BG</span><div class="tx">#0F0C14</div></div>
+        <div class="theme-box dark" style="background:#1A1525"><span>卡片 Card</span><div class="tx">#1A1525</div></div>
+        <div class="theme-box dark" style="background:#14101E"><span>侧栏 Sidebar</span><div class="tx">#14101E</div></div>
+        <div class="theme-box dark" style="background:#E8DFFF;color:#0F0C14"><span>主文字 Ink</span><div class="tx" style="color:#0F0C14">#E8DFFF</div></div>
+        <div class="theme-box" style="background:#B8A1FF;color:#171022"><span>Brand 紫灰</span><div class="tx" style="color:#171022">#B8A1FF</div></div>
+      </div>
+    </div>
+
+    <div class="theme-block">
+      <h3 style="margin-bottom:3mm">钛白分类账 <span class="monospace" style="font-size:9pt;color:var(--ink-3);font-weight:400">?theme=ledger · 对账</span></h3>
+      <div class="theme-row">
+        <div class="theme-box light" style="background:#FAFBFC"><span>主背景 BG</span><div class="tx">#FAFBFC</div></div>
+        <div class="theme-box light" style="background:#FFFFFF"><span>卡片 Card</span><div class="tx">#FFFFFF</div></div>
+        <div class="theme-box light" style="background:#F0F3F7"><span>侧栏 Sidebar</span><div class="tx">#F0F3F7</div></div>
+        <div class="theme-box" style="background:#1E2937"><span>主文字 Ink</span><div class="tx">#1E2937</div></div>
+        <div class="theme-box" style="background:#2458D3"><span>Brand 钴蓝</span><div class="tx">#2458D3</div></div>
+      </div>
+    </div>
+
+    <div class="card-grid cols-2">
+      <div class="card">
+        <strong style="font-size:10pt;color:var(--brand-deep)">深墨古金 <span class="monospace" style="font-size:8pt;color:var(--ink-3);font-weight:400">?theme=ink</span></strong>
+        <div class="theme-row" style="margin-top:3mm">
+          <div class="theme-box" style="background:#8B6914"><span>Brand 方章</span><div class="tx">#8B6914</div></div>
+          <div class="theme-box" style="background:#B8860B"><span>Brand 中文</span><div class="tx">#B8860B</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <strong style="font-size:10pt;color:var(--brand-deep)">米纸典籍 <span class="monospace" style="font-size:8pt;color:var(--ink-3);font-weight:400">?theme=paper</span></strong>
+        <div class="theme-row" style="margin-top:3mm">
+          <div class="theme-box" style="background:#A07050"><span>Brand 方章</span><div class="tx">#A07050</div></div>
+          <div class="theme-box light" style="background:#3D2C1F;color:#fff"><span>Brand 中文</span><div class="tx" style="color:#fff">#3D2C1F</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 5 章：字体系统 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 05 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">05</span>
+    <span class="sh-title">字体系统</span>
+    <span class="sh-sub">TYPOGRAPHY</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>字体族</h3>
+      <p style="font-size:9.5pt;color:var(--ink-2);margin-bottom:4mm">醇藏不依赖外部字体服务，全部使用系统字体栈。</p>
+      <div class="font-demo">
+        <div class="font-row">
+          <div class="fr-tag">正文 Sans</div>
+          <div class="fr-v">系统无衬线 · PingFang SC / YaHei — 库存台账、表格、按钮、导航</div>
+        </div>
+        <div class="font-row">
+          <div class="fr-tag">标题 Serif</div>
+          <div class="fr-v serif">Noto Serif SC / Songti SC — Logo 中文品牌名、KPI 主数字、卡片标题</div>
+        </div>
+        <div class="font-row">
+          <div class="fr-tag">拉丁 Sans</div>
+          <div class="fr-v monospace">Inter / Helvetica Neue — 按钮英文标签、导航</div>
+        </div>
+        <div class="font-row">
+          <div class="fr-tag">等宽 Mono</div>
+          <div class="fr-v mono">JetBrains Mono / Menlo — 金额、库存数量、Logo 拉丁副标</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3>字号层级（桌面端）</h3>
+      <table>
+        <tr><th style="width:20%">层级</th><th style="width:15%">字号</th><th style="width:15%">行高</th><th>用途</th></tr>
+        <tr><td><strong>Display</strong></td><td class="monospace">26px</td><td class="monospace">1.3</td><td>KPI 主数字（衬线）</td></tr>
+        <tr><td><strong>H1</strong></td><td class="monospace">24px</td><td class="monospace">1.3</td><td>页面大标题（衬线）</td></tr>
+        <tr><td><strong>H2</strong></td><td class="monospace">20px</td><td class="monospace">1.35</td><td>卡片标题（衬线）</td></tr>
+        <tr><td><strong>H3</strong></td><td class="monospace">16px</td><td class="monospace">1.4</td><td>子标题、酒品名</td></tr>
+        <tr><td><strong>Body</strong></td><td class="monospace">14px</td><td class="monospace">1.55</td><td>正文、表格内容</td></tr>
+        <tr><td><strong>Caption</strong></td><td class="monospace">12px</td><td class="monospace">1.4</td><td>时间、标签、辅助说明</td></tr>
+        <tr><td><strong>Tiny</strong></td><td class="monospace">10px</td><td class="monospace">1.3</td><td>Logo 拉丁副标、表头小字</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>字距规范</h3>
+      <table>
+        <tr><th>用途</th><th>字距</th></tr>
+        <tr><td>中文品牌名「醇藏」</td><td class="monospace">0.02em</td></tr>
+        <tr><td>拉丁副标「CHUNCANG · CELLAR」</td><td class="monospace">0.18em</td></tr>
+        <tr><td>按钮、导航标签</td><td class="monospace">0.02em</td></tr>
+        <tr><td>功能标签（P0 / P1 / P2）</td><td class="monospace">0.06em</td></tr>
+        <tr><td>数字金额</td><td class="monospace">0（等宽字体自然对齐）</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 6 章：应用规范 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 06 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">06</span>
+    <span class="sh-title">应用规范</span>
+    <span class="sh-sub">APPLICATIONS</span>
+  </div>
+  <div class="page-body">
+    <div class="card-grid cols-2">
+      <div>
+        <h3>官网（chuncangapp.com）</h3>
+        <table>
+          <tr><td style="width:40%">顶部导航栏</td><td>完整 Logo · 高度 28px</td></tr>
+          <tr><td>Hero 首屏</td><td>Logo + 品牌名 + 主 slogan 大号居中</td></tr>
+          <tr><td>Hero 副标题</td><td>「醇藏——藏货管家」</td></tr>
+          <tr><td>底部 Footer</td><td>仅方章</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>App</h3>
+        <table>
+          <tr><td style="width:40%">启动页</td><td>完整 Logo + 主 slogan 居中</td></tr>
+          <tr><td>桌面端侧栏</td><td>完整 Logo · 高度 32px</td></tr>
+          <tr><td>手机端顶栏</td><td>仅方章 · 高度 24px</td></tr>
+          <tr><td>登录页</td><td>完整 Logo + 副标题 居中</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <h3>App 图标</h3>
+      <p style="font-size:10pt;color:var(--ink-2)">方章填充图标，圆角自适应系统：iOS 系统自动圆角（superellipse），Android Material You 自适应形状。方章内「醇」字居中，填充色 = 当前主题主色。</p>
+      <div style="display:flex;gap:6mm;margin-top:4mm">
+        <div style="width:32px;height:32px;border-radius:7px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:20px;font-weight:700">醇</div>
+        <div style="width:32px;height:32px;border-radius:3px;background:#B8A1FF;display:flex;align-items:center;justify-content:center;color:#171022;font-family:'Noto Serif SC',serif;font-size:20px;font-weight:700">醇</div>
+        <div style="width:32px;height:32px;border-radius:0;background:#2458D3;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:20px;font-weight:700">醇</div>
+        <div style="width:32px;height:32px;border-radius:6px;background:#8B6914;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:20px;font-weight:700">醇</div>
+      </div>
+    </div>
+
+    <div>
+      <h3>社交媒体</h3>
+      <table>
+        <tr><th style="width:25%">平台</th><th>规格</th></tr>
+        <tr><td>微信公众号头像</td><td>方章 800×800px</td></tr>
+        <tr><td>微信公众号简介</td><td>「醇藏 · 酒类藏货管理工具 | 藏得明白，赚得踏实」</td></tr>
+        <tr><td>微博 / 小红书头像</td><td>方章</td></tr>
+        <tr><td>LinkedIn</td><td>完整 Logo</td></tr>
+        <tr><td>小程序 Logo</td><td>方章，自适应圆角</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>名片与邮件签名</h3>
+      <div class="card-grid cols-2">
+        <div class="card" style="padding:5mm">
+          <strong style="font-size:10pt;color:var(--brand-deep)">名片 · 正面左上角</strong>
+          <div style="margin-top:3mm;display:flex;align-items:center;gap:6mm">
+            <div style="width:24px;height:24px;border-radius:5px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:14px;font-weight:700">醇</div>
+            <div>
+              <div style="font-family:'Noto Serif SC',serif;font-size:14pt;font-weight:700;color:var(--brand-deep)">醇藏</div>
+              <div style="font-size:8pt;color:var(--ink-3);letter-spacing:.15em;font-family:monospace">CHUNCANG</div>
+            </div>
+          </div>
+          <p style="font-size:8.5pt;color:var(--ink-2);margin-top:3mm">姓名 · 职位<br>手机 · 邮箱<br>右侧小字：藏货管家 · chuncangapp.com</p>
+        </div>
+        <div class="card" style="padding:5mm">
+          <strong style="font-size:10pt;color:var(--brand-deep)">邮件签名</strong>
+          <div style="margin-top:3mm;font-size:9pt;line-height:1.8">
+            <div style="display:flex;align-items:center;gap:6mm;margin-bottom:2mm">
+              <div style="width:18px;height:18px;border-radius:4px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:10px;font-weight:700">醇</div>
+              <strong style="color:var(--brand-deep);font-size:10pt">醇藏</strong>
+              <span style="font-family:monospace;font-size:8pt;color:var(--ink-3);letter-spacing:.12em">CHUNCANG</span>
+              <span style="font-size:8pt;color:var(--ink-2)">藏货管家</span>
+            </div>
+            <div>姓名 · 职位</div>
+            <div style="color:var(--ink-3)">手机 / 邮箱 · chuncangapp.com</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 7 章：品牌资产 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 07 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">07</span>
+    <span class="sh-title">品牌资产清单</span>
+    <span class="sh-sub">ASSETS</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>已注册域名</h3>
+      <div class="asset-card">
+        <div class="as-mark">CZ</div>
+        <div>
+          <div class="as-name">chuncangapp.com</div>
+          <div class="as-meta">主域名 · 官网入口 · 已注册 2026-12-04</div>
+        </div>
+        <span class="as-badge">✓ LIVE</span>
+      </div>
+    </div>
+
+    <div class="card" style="background:#FDF4E6;border-left:4px solid var(--warn);border-top:none;border-right:none;border-bottom:none">
+      <h3 style="margin-bottom:2mm;color:var(--p1)">⚠️ 注册商标风险</h3>
+      <p style="font-size:10pt;color:var(--ink-2);line-height:1.7">
+        「醇藏」作为<strong>酒类品牌名</strong>已被第三方注册（五粮液醇藏、贵州醇藏酒业有限公司、河北醇藏商贸有限公司），目前对方注册范围为<strong>第 33 类（酒类）</strong>。
+      </p>
+      <p style="font-size:10pt;color:var(--ink-2);line-height:1.7;margin-top:3mm">
+        建议申请<strong>第 35 类（广告销售 / 商业管理）</strong>或<strong>第 42 类（软件服务）</strong>商标，与对方第 33 类不构成类似商品/服务。上线前建议找商标律师做一次正式类群排查，避免后期被提异议。
+      </p>
+    </div>
+
+    <div>
+      <h3>主题切换 URL 参数</h3>
+      <table>
+        <tr><th style="width:25%">参数</th><th style="width:20%">主题</th><th style="width:25%">主色</th><th>适用场景</th></tr>
+        <tr><td class="monospace">?theme=celadon</td><td>青瓷经营台</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#0C765F;vertical-align:middle;margin-right:4px"></span> #0C765F</td><td>日常默认</td></tr>
+        <tr><td class="monospace">?theme=spectrum</td><td>黑场风险波谱</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#B8A1FF;vertical-align:middle;margin-right:4px"></span> #B8A1FF</td><td>夜间 / 风险总览</td></tr>
+        <tr><td class="monospace">?theme=ledger</td><td>钛白分类账</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#2458D3;vertical-align:middle;margin-right:4px"></span> #2458D3</td><td>盘点 / 对账</td></tr>
+        <tr><td class="monospace">?theme=ink</td><td>深墨古金</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#8B6914;vertical-align:middle;margin-right:4px"></span> #8B6914</td><td>品牌展示</td></tr>
+        <tr><td class="monospace">?theme=paper</td><td>米纸典籍</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#A07050;vertical-align:middle;margin-right:4px"></span> #A07050</td><td>品牌展示</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 第 8 章：品牌调性反例 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— 08 —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">08</span>
+    <span class="sh-title">品牌调性反例</span>
+    <span class="sh-sub">DO NOTS</span>
+  </div>
+  <div class="page-body">
+    <div>
+      <h3>6 条红线 · 别这么做</h3>
+      <div class="red-grid">
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要做酒类电商</strong> — 不用「限时特价、爆款、秒杀、满减」这类词汇。醇藏是管理工具，不是卖酒的</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>做经营管理工具</strong> — 突出库存记录、风险预警、台账流水的专业感</div></div>
+
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要做成比价平台</strong> — 行情参考只是辅助，不做价格排行、比价榜。行情不能抢库存和预警的主位</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>行情为预警服务</strong> — 行情数据叠加成本线，帮助判断「该补货还是该清货」</div></div>
+
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要碰 C 端消费者</strong> — 不用「送礼推荐、名酒收藏、品鉴指南」这类内容。目标用户是酒类经营者，不是购酒客</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>面向经营者说话</strong> — 不说「资产负债表」，说「我的货值多少钱、这单赚多少」</div></div>
+
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要弱化风险预警</strong> — 预警是主力能力，不是边角料。P0 弹窗不能被随便关掉，遮罩挡住就是不让你不看见</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>让预警主动到眼前</strong> — P0/P1/P2 三级弹窗，关一个弹一个，直到你确认</div></div>
+
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要把 Logo 改成酒瓶形状</strong> — Logo 是方章「醇」字 + 字标组合，不是酒瓶轮廓、酒液、酒杯。方章就是方章</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>方章 + 字标固定组合</strong> — 三组件水平排列，顺序不能乱，间距不能改</div></div>
+
+        <div class="red-item"><div class="r-tag">❌ DON'T</div><div class="r-text"><strong>不要在 Logo 上堆装饰</strong> — 方章保持纯色填充，不加阴影、纹理、渐变、光晕。越干净越显专业</div></div>
+        <div class="red-item ok"><div class="r-tag">✅ DO</div><div class="r-text"><strong>保持纯净</strong> — 方章是品牌最核心的视觉资产，让它干净地出现在所有尺寸和所有主题上</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 附录 ========== -->
+<section class="page">
+  <div class="page-foot"><span class="pf-logo"><span class="pf-box">醇</span> 醇藏 CHUNCANG</span><span>— A —</span></div>
+  <div class="sec-head">
+    <span class="sh-num">A</span>
+    <span class="sh-title">附录 · 历史约束与变更记录</span>
+    <span class="sh-sub">APPENDIX</span>
+  </div>
+  <div class="page-body">
+    <div class="card">
+      <h3 style="margin-bottom:3mm">变更历史</h3>
+      <table>
+        <tr><th style="width:12%">版本</th><th style="width:18%">日期</th><th>说明</th></tr>
+        <tr><td>V1.0</td><td class="monospace">2026-12-04</td><td>初版：品牌核心 / 语言 / Logo / 色彩 / 字体 / 应用 / 资产 / 调性规范</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>历史约束</h3>
+      <table>
+        <tr><th style="width:35%">约束</th><th>说明</th></tr>
+        <tr><td>品牌名曾写作「陈藏」，拼音曾写作 CHUNCANG</td><td>现已统一修正为「醇藏」/ CHUNCANG，所有历史文档以此为准。技术目录名（chuncang/、chuncang-app/）保留历史拼写不变，仅品牌展示层统一用 CHUNCANG</td></tr>
+        <tr><td>既有界面字标</td><td>沿用项目早期设计的「醇」方章 + 中文 + 拉丁副标组合，不重新设计 Logo</td></tr>
+        <tr><td>资料来源 / 微信内容</td><td>库存来源、渠道信息、客户资料均属商业机密，不得对外披露</td></tr>
+        <tr><td>项目仅支持中英双语</td><td>不扩展其他语言版本</td></tr>
+        <tr><td>行情走势数据全端统一 360 天</td><td>手机端默认 30 日视口，可缩放 / 横滑至 360 天</td></tr>
+        <tr><td>风险预警为主力能力</td><td>库存记录为基础，行情仅作支撑辅助</td></tr>
+      </table>
+    </div>
+
+    <div style="margin-top:auto;padding-top:6mm;border-top:2px solid var(--brand);text-align:center">
+      <div style="display:flex;align-items:center;justify-content:center;gap:10mm">
+        <div style="width:48px;height:48px;border-radius:10px;background:var(--brand);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Noto Serif SC',serif;font-size:28px;font-weight:700">醇</div>
+        <div>
+          <div style="font-family:'Noto Serif SC',serif;font-size:20pt;font-weight:700;color:var(--brand-deep);letter-spacing:.05em">醇藏 · CHUNCANG</div>
+          <div style="font-size:10pt;color:var(--brand-dim);letter-spacing:.2em;font-family:monospace;margin-top:2mm">藏得明白，赚得踏实 · Know your stock, earn steady</div>
+        </div>
+      </div>
+      <div style="font-size:8pt;color:var(--ink-3);letter-spacing:.3em;margin-top:6mm">chuncangapp.com · 品牌手册 V1.0 · 2026</div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

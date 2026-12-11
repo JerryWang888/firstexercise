@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80">
+  <defs>
+    <!-- 深金渐变 · 暗背景用 -->
+    <linearGradient id="sandGoldDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D4A72B"/>
+      <stop offset="30%" stop-color="#B8860B"/>
+      <stop offset="60%" stop-color="#8B6914"/>
+      <stop offset="100%" stop-color="#5C4410"/>
+    </linearGradient>
+    <!-- 流沙金渐变（暗背景方底保持）-->
+    <linearGradient id="sandGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0DB7D"/>
+      <stop offset="25%" stop-color="#EACE6A"/>
+      <stop offset="50%" stop-color="#E8C36A"/>
+      <stop offset="75%" stop-color="#D4A72B"/>
+      <stop offset="100%" stop-color="#8B6914"/>
+    </linearGradient>
+  </defs>
+  <!-- 暗背景 · 方底保持标准流沙金，因为金底足够亮 -->
+  <rect x="6" y="12" width="88" height="56" rx="14" fill="url(#sandGold)"/>
+  <text x="50" y="52" text-anchor="middle" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="34" font-weight="700" fill="#3D2C1F" letter-spacing="3">醇藏</text>
+  <!-- 暗背景下字标用浅金 -->
+  <text x="108" y="54" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="30" font-weight="700" fill="#F0DB7D" letter-spacing="3">醇藏</text>
+  <text x="108" y="70" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9" fill="rgba(240,219,125,.6)" letter-spacing="4">CHUNCANG · STOCK · WINE</text>
+</svg>

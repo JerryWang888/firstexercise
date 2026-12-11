@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80">
+  <defs>
+    <linearGradient id="sandGoldInk" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0DB7D"/>
+      <stop offset="25%" stop-color="#EACE6A"/>
+      <stop offset="50%" stop-color="#E8C36A"/>
+      <stop offset="75%" stop-color="#D4A72B"/>
+      <stop offset="100%" stop-color="#8B6914"/>
+    </linearGradient>
+  </defs>
+  <!-- 古金主题上，方底用标准流沙金 -->
+  <rect x="6" y="12" width="88" height="56" rx="14" fill="url(#sandGoldInk)"/>
+  <text x="50" y="52" text-anchor="middle" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="34" font-weight="700" fill="#3D2C1F" letter-spacing="3">醇藏</text>
+  <text x="108" y="54" font-family="'STSong','SimSun','Noto Serif SC',serif" font-size="30" font-weight="700" fill="#E8C36A" letter-spacing="3">醇藏</text>
+  <text x="108" y="70" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9" fill="rgba(232,195,106,.7)" letter-spacing="4">CHUNCANG · STOCK · WINE</text>
+</svg>
