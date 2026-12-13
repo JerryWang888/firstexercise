@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="graphite-ingot">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>醇藏 · Graphite Ingot 融合版 | S级金锭 + 茅台暗金</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   醇藏 UI Demo ① — Graphite Ingot (stringers S级) × 茅台官网品牌
+   参考: https://stringers.io/styles/?s=graphite-ingot
+   骨架: data-console + hero-metric (PRD V0.2 四区布局)
+   ============================================================ */
+
+:root[data-theme="graphite-ingot"] {
+  /* --- Graphite Ingot ground (never pure black) --- */
+  --ground: #161616;        /* browsing screens */
+  --panel: #1E1E1E;         /* summary panels, sheets */
+  --raised: #282828;        /* chips, buttons, active tiles */
+  --idle: #3A3A3A;          /* non-current bars in chart */
+  --line: #2F2F2F;          /* hairlines on graphite */
+
+  /* --- Text (warm white family) --- */
+  --ink: #F6F3F1;           /* titles, figures */
+  --ink-soft: #C9C5C6;      /* labels on unselected chips */
+  --body: #B5B0B2;          /* long-form paragraphs */
+  --grey: #9C9799;          /* second lines, units */
+  --dim: #686365;           /* axis labels, placeholders */
+
+  /* --- Maotai brand override (replaces Graphite Ingot's gold palette) --- */
+  --gold: #78552B;          /* 茅台暗金 — primary brand */
+  --gold-hi: #C9A254;       /* bright gold — highlights, primary things */
+  --gold-lo: #5C3D1A;       /* deep gold — secondary, inactive */
+  --gold-ink: #F6F3F1;      /* text on gold, warm white */
+  --gold-base: #1C160A;     /* gold button background deep */
+
+  /* --- Accent roles --- */
+  --blush: #F0BFB6;         /* Graphite Ingot — editorial type (one line/screen) */
+  --accent-ribbon: #E8742A; /* tiny label strip */
+  --white-primary: #FFFFFF; /* the ONE primary/current thing */
+
+  /* --- Maotai status overrides --- */
+  --risk: #A31621;          /* 茅台红 — P0/P1 danger */
+  --safe: #3A8C69;          /* 深绿 — safe/success */
+  --warn: #B8862F;          /* amber — watch/caution */
+
+  /* --- Rounded scale (Graphite Ingot) --- */
+  --r-label: 2px;
+  --r-thumb: 4px;
+  --r-plate: 6px;
+  --r-btn-sm: 8px;
+  --r-featured: 10px;
+  --r-tile: 12px;
+  --r-panel: 14px;
+  --r-pill: 999px;
+
+  /* --- Spacing scale (Graphite Ingot) --- */
+  --s-browse: 20px;
+  --s-focus: 24px;
+  --s-grid-gap: 10px;
+  --s-row-gap: 20px;
+  --s-section: 28px;
+
+  /* --- Typography --- */
+  --serif: "Noto Serif SC", "SourceHanSerifCN-SemiBold", "Songti SC", serif;
+  --sans: "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { font-size:14px; -webkit-font-smoothing:antialiased; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.5;
+  min-height: 100vh;
+  padding: var(--s-browse);
+}
+
+/* ========== TOP NAV ========== */
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px var(--s-focus);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--s-section);
+}
+.nav-logo {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--serif); font-weight: 600; font-size: 1.15rem;
+}
+.nav-logo .brand-square {
+  width: 32px; height: 32px;
+  background: var(--gold);
+  border-radius: var(--r-plate);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--serif); font-weight: 700; font-size: 1rem;
+  color: var(--gold-ink);
+}
+.nav-menu { display: flex; gap: 32px; font-size: .9rem; color: var(--body); }
+.nav-menu .active { color: var(--ink); position: relative; }
+.nav-menu .active::after {
+  content:''; position:absolute; left:0; bottom:-20px; width:100%; height:2px;
+  background: var(--gold);
+}
+.nav-right { display:flex; gap:14px; align-items:center; color: var(--body); font-size: .85rem; }
+.demo-badge {
+  background: var(--raised); color: var(--gold-hi);
+  font-size: .7rem; padding: 3px 10px; border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+}
+
+/* ========== PRD V0.2 四区布局 ========== */
+.layout {
+  display: grid;
+  grid-template-columns: 280px 1fr 440px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "kpi kpi kpi"
+    "alerts inventory chart";
+  gap: var(--s-section);
+  max-width: 1440px; margin: 0 auto;
+}
+.layout > * { background: var(--panel); border-radius: var(--r-panel); }
+
+/* ========== TOP KPI BANNER (grid-area: kpi) ========== */
+.kpi-banner {
+  grid-area: kpi;
+  background: var(--panel);
+  border-radius: var(--r-panel);
+  padding: var(--s-focus);
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  gap: var(--s-grid-gap);
+  border: 1px solid var(--line);
+}
+.kpi-banner .blush-heading {
+  grid-column: 1 / -1;
+  color: var(--blush);
+  font-size: .72rem; letter-spacing: .15em; text-transform: uppercase;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.kpi {
+  background: var(--raised);
+  border-radius: var(--r-plate);
+  padding: var(--s-focus);
+  border: 1px solid var(--line);
+  position: relative;
+}
+.kpi .label { color: var(--grey); font-size: .78rem; font-weight: 500; letter-spacing: .04em; }
+.kpi .value {
+  font-family: var(--serif); font-weight: 600; font-size: 1.9rem;
+  margin-top: 8px; color: var(--ink);
+  line-height: 1.1;
+}
+.kpi .unit { font-size: .8rem; color: var(--dim); margin-left: 4px; }
+.kpi .delta {
+  margin-top: 8px; font-size: .78rem;
+  display: flex; align-items: center; gap: 6px;
+}
+.kpi .delta.up { color: var(--risk); }
+.kpi .delta.down { color: var(--safe); }
+.kpi .gold-ingot {
+  position: absolute; top: var(--s-focus); right: var(--s-focus);
+  width: 26px; height: 22px;
+  background: linear-gradient(145deg, var(--gold-hi) 0%, var(--gold) 60%, var(--gold-lo) 100%);
+  border-radius: var(--r-label);
+  display: flex; flex-direction: column;
+  box-shadow: 0 1px 0 rgba(255,255,255,.15) inset, 0 -1px 0 rgba(0,0,0,.2) inset;
+}
+.kpi .gold-ingot::after {
+  content: ''; display:block; height: 50%;
+  border-bottom: 1px solid rgba(0,0,0,.25);
+}
+
+/* ========== LEFT SIDEBAR ALERTS ========== */
+.alerts { grid-area: alerts; padding: var(--s-focus); }
+.section-title {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px;
+}
+.section-title h3 {
+  font-family: var(--serif); font-weight: 600; font-size: 1rem;
+  color: var(--ink);
+}
+.section-title .count-pill {
+  background: var(--risk); color: #fff;
+  font-size: .72rem; padding: 2px 10px; border-radius: var(--r-pill);
+  font-weight: 500;
+}
+.section-title .count-pill.warn { background: var(--warn); }
+
+.alert-item {
+  padding: 14px; border-radius: var(--r-plate);
+  background: var(--raised); border: 1px solid var(--line);
+  margin-bottom: 10px;
+  position: relative;
+}
+.alert-item.p0 { border-left: 3px solid var(--risk); }
+.alert-item.p1 { border-left: 3px solid var(--warn); }
+.alert-item.p2 { border-left: 3px solid var(--dim); }
+.alert-item .tier-badge {
+  display: inline-block; font-size: .68rem; font-weight: 600;
+  padding: 2px 8px; border-radius: var(--r-pill);
+  margin-bottom: 6px; letter-spacing: .05em;
+}
+.alert-item.p0 .tier-badge { background: rgba(163,22,33,.25); color: var(--risk); }
+.alert-item.p1 .tier-badge { background: rgba(184,134,47,.25); color: var(--warn); }
+.alert-item.p2 .tier-badge { background: var(--idle); color: var(--dim); }
+.alert-item .item-title { font-size: .9rem; color: var(--ink); font-weight: 500; }
+.alert-item .item-sub { font-size: .78rem; color: var(--grey); margin-top: 4px; }
+.alert-item .time {
+  font-size: .72rem; color: var(--dim);
+  position: absolute; top: 12px; right: 12px;
+}
+
+/* ========== CENTER: INVENTORY TABLE ========== */
+.inventory { grid-area: inventory; padding: var(--s-focus); }
+.toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px; gap: var(--s-grid-gap);
+}
+.toolbar .chips { display: flex; gap: 6px; }
+.chip {
+  padding: 6px 14px; border-radius: var(--r-pill);
+  background: var(--raised); color: var(--body);
+  font-size: .8rem; font-weight: 500;
+  border: 1px solid var(--line); cursor: pointer;
+  transition: all .2s;
+}
+.chip.active {
+  background: var(--gold); color: var(--ink);
+  border-color: var(--gold);
+}
+.btn {
+  padding: 8px 20px; border-radius: var(--r-btn-sm);
+  font-size: .85rem; font-weight: 500;
+  border: none; cursor: pointer;
+}
+.btn-primary {
+  background: var(--white-primary); color: var(--panel);
+}
+.btn-gold {
+  background: var(--gold); color: var(--ink);
+}
+
+table.inv-table {
+  width: 100%; border-collapse: collapse;
+  font-size: .88rem;
+}
+table.inv-table thead th {
+  background: var(--raised); color: var(--grey);
+  padding: 12px 14px; text-align: left;
+  font-weight: 500; font-size: .78rem; letter-spacing: .05em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+}
+table.inv-table tbody td {
+  padding: 14px; border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+table.inv-table tbody tr:hover td {
+  background: rgba(120,85,43,.06);
+  color: var(--ink);
+}
+table.inv-table tbody tr.current td {
+  background: rgba(255,255,255,.04);
+  color: var(--ink);
+}
+table.inv-table .serif-col { font-family: var(--serif); font-weight: 500; color: var(--ink); }
+table.inv-table .gold-col { color: var(--gold-hi); font-weight: 500; }
+table.inv-table .risk-col { color: var(--risk); }
+table.inv-table .safe-col { color: var(--safe); }
+table.inv-table .gold-ingot-sm {
+  display: inline-block; width: 18px; height: 14px;
+  background: linear-gradient(145deg, var(--gold-hi), var(--gold-lo));
+  border-radius: var(--r-label);
+  vertical-align: middle; margin-right: 6px;
+}
+
+/* ========== RIGHT: 360-DAY KLINE CHART ========== */
+.chart { grid-area: chart; padding: var(--s-focus); }
+.chart-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px;
+}
+.chart-header .title {
+  font-family: var(--serif); font-weight: 600; font-size: 1rem;
+  color: var(--ink);
+}
+.chart-header .range {
+  display: flex; gap: 4px;
+}
+.range .r-chip {
+  padding: 4px 12px; font-size: .75rem;
+  background: var(--raised); color: var(--grey);
+  border-radius: var(--r-pill); cursor: pointer;
+  border: 1px solid var(--line);
+}
+.range .r-chip.active { color: var(--white-primary); background: var(--idle); border-color: var(--idle); }
+
+/* SVG Chart area */
+.chart-svg { width: 100%; height: 280px; display: block; }
+.chart-svg .grid-line { stroke: var(--line); stroke-width: 1; }
+.chart-svg .candle-up { fill: var(--safe); }
+.chart-svg .candle-down { fill: var(--risk); }
+.chart-svg .axis-label { fill: var(--dim); font-size: 9px; font-family: var(--mono); }
+.chart-svg .cost-line { stroke: var(--gold); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart-svg .alert-marker { fill: var(--risk); }
+.chart-svg .price-line { stroke: var(--white-primary); stroke-width: 1.2; fill: none; }
+
+/* Chart metrics footer */
+.chart-metrics {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-grid-gap); margin-top: 18px;
+}
+.chart-metrics .metric {
+  background: var(--raised); border-radius: var(--r-plate);
+  padding: 12px; border: 1px solid var(--line);
+}
+.chart-metrics .metric .label { font-size: .72rem; color: var(--grey); letter-spacing: .04em; text-transform: uppercase; }
+.chart-metrics .metric .value { font-family: var(--mono); font-size: 1.1rem; color: var(--ink); margin-top: 4px; }
+
+/* ========== RESPONSIVE ========== */
+@media (max-width: 1280px) {
+  .layout { grid-template-columns: 260px 1fr 360px; }
+  .kpi-banner { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-areas: "kpi" "alerts" "inventory" "chart";
+  }
+  .kpi-banner { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 640px) {
+  .kpi-banner { grid-template-columns: repeat(2, 1fr); }
+  body { padding: 10px; }
+}
+
+/* ========== FOOTER ========== */
+.demo-footer {
+  max-width: 1440px; margin: 32px auto 0;
+  text-align: center;
+  color: var(--dim); font-size: .78rem;
+  padding-top: 20px; border-top: 1px solid var(--line);
+}
+.demo-footer a { color: var(--gold-hi); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<!-- ===== NAV ===== -->
+<nav class="nav">
+  <div class="nav-logo">
+    <div class="brand-square">醇</div>
+    <span>醇藏 · Chuncang</span>
+  </div>
+  <div class="nav-menu">
+    <span class="active">仓库总览</span>
+    <span>台账</span>
+    <span>行情</span>
+    <span>预警</span>
+    <span>设置</span>
+  </div>
+  <div class="nav-right">
+    <span class="demo-badge">演示数据 · Demo ①</span>
+    <span style="font-family:var(--serif)">Graphite Ingot × 茅台</span>
+  </div>
+</nav>
+
+<!-- ===== 四区布局 ===== -->
+<main class="layout">
+
+  <!-- KPI Banner (PRD V0.2 主位置顶) -->
+  <section class="kpi-banner" aria-label="仓库情况总览">
+    <div class="blush-heading">Warehouse Snapshot · 仓库情况总览</div>
+
+    <div class="kpi">
+      <div class="label">Total Inventory</div>
+      <div class="value">2,847<span class="unit">瓶</span></div>
+      <div class="delta up">↑ 本月 +186 瓶</div>
+      <div class="gold-ingot"></div>
+    </div>
+    <div class="kpi">
+      <div class="label">Total Value</div>
+      <div class="value">¥12.8M</div>
+      <div class="delta up">↑ 持仓 +4.2%</div>
+      <div class="gold-ingot"></div>
+    </div>
+    <div class="kpi">
+      <div class="label">Margin Realized</div>
+      <div class="value">¥2.14M</div>
+      <div class="delta up">↑ 已实现毛利</div>
+      <div class="gold-ingot"></div>
+    </div>
+    <div class="kpi">
+      <div class="label">Float P&L</div>
+      <div class="value">¥+862K</div>
+      <div class="delta up">浮盈</div>
+      <div class="gold-ingot"></div>
+    </div>
+    <div class="kpi">
+      <div class="label">Turnover</div>
+      <div class="value">42<span class="unit">天</span></div>
+      <div class="delta down">↓ 周转加快</div>
+      <div class="gold-ingot"></div>
+    </div>
+    <div class="kpi">
+      <div class="label">Risk Items</div>
+      <div class="value" style="color:var(--risk)">7<span class="unit">项</span></div>
+      <div class="delta up" style="color:var(--risk)">2 P0 · 5 P1</div>
+      <div class="gold-ingot"></div>
+    </div>
+  </section>
+
+  <!-- LEFT: Alerts & Policy -->
+  <aside class="alerts">
+    <div class="section-title">
+      <h3>风险预警</h3>
+      <span class="count-pill">7</span>
+    </div>
+
+    <div class="alert-item p0">
+      <span class="tier-badge">P0 · 库存断货</span>
+      <div class="item-title">飞天茅台 43° 跌破安全库存</div>
+      <div class="item-sub">剩余 12 瓶 · 安全线 50 瓶</div>
+      <span class="time">5 分钟前</span>
+    </div>
+
+    <div class="alert-item p0">
+      <span class="tier-badge">P0 · 价格异动</span>
+      <div class="item-title">生肖兔年批价单日跌 8.2%</div>
+      <div class="item-sub">成本线 ¥2,680 · 当前 ¥2,460</div>
+      <span class="time">12 分钟前</span>
+    </div>
+
+    <div class="alert-item p1">
+      <span class="tier-badge">P1 · 30天滞销</span>
+      <div class="item-title">习酒窖藏 1988 连续 32 天无动销</div>
+      <div class="item-sub">库存 48 瓶 · 建议降价清货</div>
+      <span class="time">1 小时前</span>
+    </div>
+
+    <div class="alert-item p1">
+      <span class="tier-badge">P1 · 渠道限价</span>
+      <div class="item-title">平台发布春节限价通知</div>
+      <div class="item-sub">飞天茅台限价 ¥2,799 · 有效期 2/1-2/15</div>
+      <span class="time">2 小时前</span>
+    </div>
+
+    <div class="alert-item p1">
+      <span class="tier-badge">P1 · 盘点差异</span>
+      <div class="item-title">国台国标盘点差异 -3 瓶</div>
+      <div class="item-sub">账面 27 · 实盘 24</div>
+      <span class="time">昨天</span>
+    </div>
+
+    <div class="alert-item p2">
+      <span class="tier-badge">P2 · 账龄预警</span>
+      <div class="item-title">王子酒八年陈 · 账龄 142 天</div>
+      <div class="item-sub">超过 90 天安全线</div>
+      <span class="time">昨天</span>
+    </div>
+
+    <div class="alert-item p2">
+      <span class="tier-badge">P2 · 政策追踪</span>
+      <div class="item-title">贵州茅台：2027 年出厂价调涨 6%</div>
+      <div class="item-sub">来源：公司公告 · 12/03</div>
+      <span class="time">3 天前</span>
+    </div>
+  </aside>
+
+  <!-- CENTER: Inventory Table -->
+  <section class="inventory">
+    <div class="toolbar">
+      <div class="chips">
+        <span class="chip active">全部 (47)</span>
+        <span class="chip">茅台系</span>
+        <span class="chip">习酒</span>
+        <span class="chip">国台</span>
+        <span class="chip">王子</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-gold">记一笔</button>
+      </div>
+    </div>
+
+    <table class="inv-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Spec</th>
+          <th>Qty</th>
+          <th>Cost</th>
+          <th>Market</th>
+          <th>P&L</th>
+          <th>Grade</th>
+          <th>Risk</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="current">
+          <td class="serif-col">飞天茅台</td>
+          <td>500ml · 53°</td>
+          <td>186</td>
+          <td>¥2,580</td>
+          <td class="gold-col">¥2,820</td>
+          <td class="safe-col">+9.3%</td>
+          <td><span class="gold-ingot-sm"></span>A 级</td>
+          <td>正常</td>
+        </tr>
+        <tr>
+          <td class="serif-col">飞天茅台 43°</td>
+          <td>500ml · 43°</td>
+          <td class="risk-col">12</td>
+          <td>¥1,860</td>
+          <td>¥1,790</td>
+          <td class="risk-col">-3.8%</td>
+          <td><span class="gold-ingot-sm"></span>A 级</td>
+          <td class="risk-col">断货</td>
+        </tr>
+        <tr>
+          <td class="serif-col">生肖兔年</td>
+          <td>500ml · 53°</td>
+          <td>84</td>
+          <td>¥2,680</td>
+          <td class="risk-col">¥2,460</td>
+          <td class="risk-col">-8.2%</td>
+          <td><span class="gold-ingot-sm"></span>S 级</td>
+          <td class="risk-col">预警</td>
+        </tr>
+        <tr>
+          <td class="serif-col">习酒窖藏 1988</td>
+          <td>500ml · 53°</td>
+          <td>48</td>
+          <td>¥580</td>
+          <td>¥620</td>
+          <td class="safe-col">+6.9%</td>
+          <td><span class="gold-ingot-sm"></span>B 级</td>
+          <td class="gold-col">滞销</td>
+        </tr>
+        <tr>
+          <td class="serif-col">国台国标 2016</td>
+          <td>500ml · 53°</td>
+          <td>24</td>
+          <td>¥420</td>
+          <td>¥445</td>
+          <td class="safe-col">+6.0%</td>
+          <td><span class="gold-ingot-sm"></span>B 级</td>
+          <td class="gold-col">差异 -3</td>
+        </tr>
+        <tr>
+          <td class="serif-col">王子酒八年陈</td>
+          <td>500ml · 53°</td>
+          <td>62</td>
+          <td>¥280</td>
+          <td>¥260</td>
+          <td class="risk-col">-7.1%</td>
+          <td><span class="gold-ingot-sm"></span>C 级</td>
+          <td class="gold-col">账龄 142d</td>
+        </tr>
+        <tr>
+          <td class="serif-col">赖茅传承蓝</td>
+          <td>500ml · 53°</td>
+          <td>96</td>
+          <td>¥320</td>
+          <td class="gold-col">¥360</td>
+          <td class="safe-col">+12.5%</td>
+          <td><span class="gold-ingot-sm"></span>B 级</td>
+          <td>正常</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- RIGHT: 360-Day KLine Chart -->
+  <aside class="chart">
+    <div class="chart-header">
+      <div class="title">360-Day Price · 飞天茅台</div>
+      <div class="range">
+        <span class="r-chip">7D</span>
+        <span class="r-chip">30D</span>
+        <span class="r-chip active">90D</span>
+        <span class="r-chip">360D</span>
+      </div>
+    </div>
+
+    <svg class="chart-svg" viewBox="0 0 400 280" preserveAspectRatio="none">
+      <!-- Grid lines -->
+      <line class="grid-line" x1="0" y1="50" x2="400" y2="50"/>
+      <line class="grid-line" x1="0" y1="110" x2="400" y2="110"/>
+      <line class="grid-line" x1="0" y1="170" x2="400" y2="170"/>
+      <line class="grid-line" x1="0" y1="230" x2="400" y2="230"/>
+
+      <!-- Cost line (gold dashed) -->
+      <line class="cost-line" x1="0" y1="140" x2="400" y2="140"/>
+
+      <!-- Price line (white primary) -->
+      <polyline class="price-line"
+        points="0,160 30,155 55,148 80,150 100,142 125,145 150,138 170,130 190,132 210,125 230,128 250,120 270,122 290,118 310,112 330,115 350,108 370,110 400,105"/>
+
+      <!-- Alert markers -->
+      <circle class="alert-marker" cx="100" cy="142" r="4"/>
+      <circle class="alert-marker" cx="210" cy="125" r="4"/>
+      <circle class="alert-marker" cx="350" cy="108" r="4"/>
+
+      <!-- Y axis labels -->
+      <text class="axis-label" x="6" y="25">¥3,000</text>
+      <text class="axis-label" x="6" y="85">¥2,800</text>
+      <text class="axis-label" x="6" y="145">¥2,600 成本线</text>
+      <text class="axis-label" x="6" y="205">¥2,400</text>
+      <text class="axis-label" x="6" y="265">¥2,200</text>
+
+      <!-- X axis labels -->
+      <text class="axis-label" x="0" y="278">09/01</text>
+      <text class="axis-label" x="100" y="278">10/15</text>
+      <text class="axis-label" x="200" y="278">11/15</text>
+      <text class="axis-label" x="300" y="278">12/01</text>
+    </svg>
+
+    <div class="chart-metrics">
+      <div class="metric">
+        <div class="label">Current</div>
+        <div class="value">¥2,820</div>
+      </div>
+      <div class="metric">
+        <div class="label">YoY</div>
+        <div class="value" style="color:var(--safe)">+12.5%</div>
+      </div>
+      <div class="metric">
+        <div class="label">Volatility</div>
+        <div class="value">4.2%</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="demo-footer">
+  UI Demo ① · <a href="https://stringers.io/styles/?s=graphite-ingot" target="_blank">Graphite Ingot</a> (stringers S级) × 茅台官网品牌融合<br>
+  骨架: data-console + hero-metric · PRD V0.2 桌面四区布局
+</footer>
+</body>
+</html>

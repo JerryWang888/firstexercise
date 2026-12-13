@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="honeyglass-rings">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>醇藏 · Honeyglass Rings 融合版 | S级琥珀金 + 茅台暗金</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   醇藏 UI Demo ② — Honeyglass Rings (stringers S级) × 茅台官网品牌
+   参考: https://stringers.io/styles/?s=honeyglass-rings
+   骨架: atmosphere-media + hero-metric (PRD V0.2 四区布局)
+   特征: 发光环 blob 视觉 · hairline 细线 · mono 字体数字
+   ============================================================ */
+
+:root[data-theme="honeyglass-rings"] {
+  /* --- Honeyglass Rings dark stage --- */
+  --canvas: #111111;        /* near-black stage */
+  --control: #323232;       /* controls, segments */
+  --glass: #1E1E1E;         /* glass panels */
+  --glass-keyline: rgba(255,255,255,0.10);
+  --segment-active: #4A4A4A;
+  --hairline: rgba(255,255,255,0.14);
+
+  /* --- Text hierarchy (mono family, lowercase/lower-grey) --- */
+  --ink: #F2F2F2;           /* primary — honeyglass primary */
+  --secondary: #8C8C8C;     /* secondary text */
+  --tertiary: #5C5C5C;      /* axis, labels, meta */
+  --ink-on-glow: #1C1204;   /* dark text ON the glowing blob */
+
+  /* --- MAOTAI GLOW PALETTE (replaces honey-body/honey-core) --- */
+  --glow-core: #D4A944;     /* maotai brightest gold — replaces honey-core #FFDD66 */
+  --glow-body: #A67C3A;     /* maotai mid gold — replaces honey-body #FDB751 */
+  --glow-edge: #5C3D1A;     /* maotai deep gold — replaces honey-edge #E2812F */
+  --ember: #78552B;         /* maotai dark gold primary brand */
+  --ember-deep: #2E1B16;    /* deep glow background */
+
+  /* --- Mint blob retained (status color) --- */
+  --safe-core: #9CC7B8;
+  --safe-body: #5F9186;
+  --safe-edge: #2E6B55;
+
+  /* --- Maotai status --- */
+  --risk-core: #C5363D;     /* maotai red glow */
+  --risk-body: #8B1F26;
+  --risk-edge: #5A1418;
+  --warn-core: #D9A02B;
+  --warn-body: #B8862F;
+  --warn-edge: #7D5508;
+
+  /* --- Rounded (Honeyglass Rings: pills & capsules everywhere) --- */
+  --r-plate: 0px;
+  --r-blob: 9999px;
+  --r-chip: 9999px;
+  --r-control: 9999px;
+  --r-strip: 23px;
+  --r-capsule: 28px;
+  --r-segment: 22px;
+
+  /* --- Spacing (Honeyglass Rings) --- */
+  --margin: 28px;
+  --plate-gutter: 16px;
+  --section-gap: 32px;
+  --row-height: 29px;
+  --control-size: 36px;
+
+  /* --- Typography --- */
+  --serif: "Noto Serif SC", "SourceHanSerifCN-SemiBold", "Songti SC", serif;
+  --sans: "Noto Sans SC", "PingFang SC", sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { font-size:14px; }
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.5;
+  min-height: 100vh;
+  padding: var(--margin);
+}
+
+/* ========== NAV ========== */
+.nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px var(--margin);
+  border-bottom: 0.75px solid var(--hairline);
+  margin-bottom: var(--section-gap);
+}
+.nav-logo {
+  display: flex; align-items: center; gap: 14px;
+  font-family: var(--serif); font-weight: 600; font-size: 1.2rem;
+  letter-spacing: .02em;
+}
+.blob-logo {
+  width: 36px; height: 36px; border-radius: var(--r-blob);
+  background: radial-gradient(circle at 30% 25%, var(--glow-core), var(--glow-body) 45%, var(--glow-edge));
+  box-shadow: 0 0 24px rgba(212,169,68,.35), 0 0 4px rgba(212,169,68,.6);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--serif); font-weight: 700; font-size: 1rem;
+  color: var(--ink-on-glow);
+  position: relative;
+}
+.blob-logo::after {
+  content:''; position:absolute; inset:-5px;
+  border: 0.75px solid var(--hairline);
+  border-radius: var(--r-blob);
+}
+.nav-menu { display: flex; gap: 36px; font-size: .85rem; color: var(--secondary); letter-spacing: .03em; }
+.nav-menu .active {
+  color: var(--ink); position: relative;
+}
+.nav-menu .active::after {
+  content:''; position:absolute; left:0; bottom:-22px;
+  width: 100%; height: 2px;
+  background: linear-gradient(90deg, var(--glow-core), transparent);
+}
+.demo-badge {
+  background: var(--control); color: var(--glow-core);
+  font-family: var(--mono); font-size: .7rem;
+  padding: 4px 12px; border-radius: var(--r-capsule);
+  border: 0.75px solid var(--hairline);
+  letter-spacing: .05em;
+}
+
+/* ========== LAYOUT ========== */
+.layout {
+  display: grid;
+  grid-template-columns: 280px 1fr 440px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "kpi kpi kpi" "alerts inventory chart";
+  gap: var(--section-gap);
+  max-width: 1440px; margin: 0 auto;
+}
+
+/* ========== KPI BANNER (glow ring KPI — Honeyglass signature) ========== */
+.kpi-banner {
+  grid-area: kpi;
+  padding: var(--margin);
+  background: var(--glass);
+  border: 0.75px solid var(--hairline);
+  border-radius: var(--r-plate);
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  gap: var(--plate-gutter);
+}
+.kpi-heading {
+  grid-column: 1 / -1;
+  font-family: var(--serif);
+  font-size: .8rem; letter-spacing: .2em; color: var(--tertiary);
+  text-transform: uppercase; margin-bottom: 12px;
+}
+.kpi-glow {
+  padding: 18px;
+  background: var(--control);
+  border-radius: var(--r-plate);
+  border: 0.75px solid var(--hairline);
+  position: relative;
+  display: flex; align-items: center; gap: 14px;
+}
+.kpi-glow .ring {
+  width: 58px; height: 58px; border-radius: 50%;
+  position: relative; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--control);
+}
+.kpi-glow .ring::before {
+  content:''; position:absolute; inset:0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--glow-core) var(--pct,65%), var(--control) var(--pct,65%));
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%);
+  mask: radial-gradient(circle, transparent 62%, #000 63%);
+  box-shadow: 0 0 12px rgba(212,169,68,.4) inset;
+}
+.kpi-glow .ring::after {
+  content:''; position:absolute; inset:-3px;
+  border: 0.75px solid var(--hairline);
+  border-radius: 50%;
+}
+.kpi-glow .ring .inner-val {
+  font-family: var(--mono); font-weight: 400; font-size: .72rem;
+  color: var(--secondary); text-align: center;
+  line-height: 1.1;
+}
+.kpi-glow .meta { flex:1; min-width:0; }
+.kpi-glow .meta .label {
+  font-family: var(--mono); font-size: .68rem; color: var(--tertiary);
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.kpi-glow .meta .value {
+  font-family: var(--mono); font-weight: 300; font-size: 1.4rem;
+  color: var(--ink); letter-spacing: .02em; margin-top: 4px;
+}
+.kpi-glow .meta .delta {
+  font-family: var(--mono); font-size: .72rem; margin-top: 4px;
+  letter-spacing: .03em;
+}
+.kpi-glow .meta .delta.up { color: var(--safe-core); }
+.kpi-glow .meta .delta.down { color: var(--risk-core); }
+
+/* Glow color variants */
+.kpi-glow.glow-gold .ring::before {
+  background: conic-gradient(from 0deg, var(--glow-core) var(--pct,60%), var(--control) var(--pct,60%));
+}
+.kpi-glow.glow-safe .ring::before {
+  background: conic-gradient(from 0deg, var(--safe-core) var(--pct,70%), var(--control) var(--pct,70%));
+  box-shadow: 0 0 12px rgba(156,199,184,.3);
+}
+.kpi-glow.glow-risk .ring::before {
+  background: conic-gradient(from 0deg, var(--risk-core) var(--pct,45%), var(--control) var(--pct,45%));
+  box-shadow: 0 0 14px rgba(197,54,61,.4);
+}
+.kpi-glow.glow-risk .meta .value { color: var(--risk-core); }
+
+/* ========== ALERTS ========== */
+.alerts { grid-area: alerts; padding: var(--margin); background: var(--glass); border: 0.75px solid var(--hairline); border-radius: var(--r-plate); }
+.s-title {
+  font-family: var(--serif); font-size: 1rem; font-weight: 500;
+  color: var(--ink); margin-bottom: 20px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.s-title .blob-count {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: .72rem; color: var(--risk-core);
+}
+.s-title .blob-count::before {
+  content:''; width:8px;height:8px;border-radius:50%;
+  background: var(--risk-core);
+  box-shadow: 0 0 8px var(--risk-core);
+}
+.alert-row {
+  padding: 12px 14px; margin-bottom: 8px;
+  border-radius: var(--r-plate);
+  background: var(--control);
+  border: 0.75px solid var(--hairline);
+  display: flex; gap: 12px; align-items: flex-start;
+}
+.alert-row .tier-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  flex-shrink: 0; margin-top: 4px;
+}
+.alert-row.p0 .tier-dot {
+  background: var(--risk-core); box-shadow: 0 0 10px var(--risk-core);
+}
+.alert-row.p1 .tier-dot {
+  background: var(--warn-core); box-shadow: 0 0 8px var(--warn-core);
+}
+.alert-row.p2 .tier-dot { background: var(--tertiary); }
+.alert-row .body { flex: 1; min-width: 0; }
+.alert-row .tier {
+  font-family: var(--mono); font-size: .68rem; letter-spacing: .08em;
+  color: var(--tertiary); text-transform: uppercase;
+}
+.alert-row .text { font-size: .88rem; color: var(--ink); margin-top: 2px; font-weight: 500; }
+.alert-row .sub { font-size: .76rem; color: var(--secondary); margin-top: 2px; }
+.alert-row .time {
+  font-family: var(--mono); font-size: .7rem; color: var(--tertiary);
+}
+
+/* ========== INVENTORY ========== */
+.inventory { grid-area: inventory; padding: var(--margin); background: var(--glass); border: 0.75px solid var(--hairline); border-radius: var(--r-plate); }
+.tbar {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom: 18px;
+}
+.tbar .seg {
+  display:flex; gap:4px; padding:3px;
+  background: var(--control); border-radius: var(--r-capsule);
+  border: 0.75px solid var(--hairline);
+}
+.tbar .seg .seg-item {
+  padding: 6px 16px; font-family: var(--mono); font-size: .78rem;
+  color: var(--secondary); border-radius: var(--r-capsule);
+  cursor: pointer; letter-spacing: .03em;
+}
+.tbar .seg .seg-item.active {
+  background: var(--segment-active); color: var(--ink);
+}
+.btn-glow {
+  padding: 9px 22px; border-radius: var(--r-capsule);
+  font-family: var(--mono); font-size: .8rem; font-weight: 500;
+  letter-spacing: .05em; cursor: pointer; border: none;
+  background: var(--glow-core); color: var(--ink-on-glow);
+  box-shadow: 0 0 18px rgba(212,169,68,.4), 0 0 0 0.75px rgba(212,169,68,.6);
+}
+
+table.inv {
+  width: 100%; border-collapse: collapse; font-size: .88rem;
+}
+table.inv thead th {
+  font-family: var(--mono); font-size: .68rem;
+  padding: 14px 14px; text-align: left;
+  letter-spacing: .08em; text-transform: uppercase;
+  color: var(--tertiary); font-weight: 500;
+  border-bottom: 0.75px solid var(--hairline);
+}
+table.inv tbody td {
+  padding: 15px 14px; color: var(--secondary);
+  border-bottom: 0.75px solid var(--hairline);
+}
+table.inv tbody tr:hover td { color: var(--ink); }
+table.inv .serif-name { font-family: var(--serif); font-size: .95rem; color: var(--ink); font-weight: 500; }
+table.inv .mono-num { font-family: var(--mono); }
+table.inv .glow-g { color: var(--glow-core); font-family: var(--mono); font-weight: 500; }
+table.inv .risk-r { color: var(--risk-core); font-family: var(--mono); }
+table.inv .safe-s { color: var(--safe-core); font-family: var(--mono); }
+table.inv .grade-blob {
+  display:inline-block; width:10px; height:10px; border-radius:50%;
+  box-shadow: 0 0 6px currentColor; margin-right: 6px; vertical-align:middle;
+}
+table.inv .grade-blob.a { background: var(--glow-core); color: var(--glow-core); }
+table.inv .grade-blob.b { background: var(--warn-core); color: var(--warn-core); }
+table.inv .grade-blob.c { background: var(--tertiary); color: var(--tertiary); }
+
+/* ========== CHART ========== */
+.chart { grid-area: chart; padding: var(--margin); background: var(--glass); border: 0.75px solid var(--hairline); border-radius: var(--r-plate); }
+.chart-head {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom: 18px;
+}
+.chart-head .t {
+  font-family: var(--serif); font-size: 1rem; font-weight: 500; color: var(--ink);
+}
+.chart-head .range-seg {
+  display:flex; gap:4px; padding:2px;
+  background: var(--control); border-radius: var(--r-capsule);
+  border: 0.75px solid var(--hairline);
+}
+.chart-head .range-seg .seg {
+  padding: 4px 12px; font-family: var(--mono); font-size: .72rem;
+  border-radius: var(--r-capsule); color: var(--tertiary);
+}
+.chart-head .range-seg .seg.active {
+  background: var(--segment-active); color: var(--ink);
+}
+
+svg.g-chart { width:100%; height:260px; display:block; }
+svg.g-chart .h-line { stroke: var(--hairline); stroke-width: 0.75; }
+svg.g-chart .price { stroke: var(--glow-core); stroke-width: 1.8; fill: none; filter: drop-shadow(0 0 4px rgba(212,169,68,.6)); }
+svg.g-chart .cost { stroke: var(--ember); stroke-width: 1; stroke-dasharray: 3 4; opacity: .6; }
+svg.g-chart .blob-marker { fill: var(--risk-core); filter: drop-shadow(0 0 6px var(--risk-core)); }
+svg.g-chart .axis-t { fill: var(--tertiary); font-family: var(--mono); font-size: 8.5px; }
+
+/* Metrics */
+.g-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top: 18px; }
+.g-metrics .g-m {
+  background: var(--control); border-radius: var(--r-plate);
+  padding: 14px; border: 0.75px solid var(--hairline);
+}
+.g-metrics .g-m .gl {
+  font-family: var(--mono); font-size: .68rem; letter-spacing: .08em;
+  color: var(--tertiary); text-transform: uppercase;
+}
+.g-metrics .g-m .gv { font-family: var(--mono); font-size: 1.2rem; color: var(--ink); margin-top: 4px; letter-spacing: .02em; }
+
+/* ========== RESPONSIVE ========== */
+@media (max-width:1280px) { .layout { grid-template-columns: 260px 1fr 360px; } .kpi-banner { grid-template-columns: repeat(3,1fr); } }
+@media (max-width:1024px) { .layout { grid-template-columns:1fr; grid-template-areas: "kpi" "alerts" "inventory" "chart"; } .kpi-banner { grid-template-columns: repeat(3,1fr); } }
+@media (max-width:640px) { .kpi-banner { grid-template-columns: repeat(2,1fr); } body { padding: 10px; } }
+
+.demo-foot {
+  max-width:1440px; margin:32px auto 0; text-align:center;
+  color: var(--tertiary); font-family: var(--mono); font-size: .72rem;
+  padding-top: 20px; border-top: 0.75px solid var(--hairline); letter-spacing: .03em;
+}
+.demo-foot a { color: var(--glow-core); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-logo">
+    <div class="blob-logo">醇</div>
+    <span>醇藏 · Chuncang</span>
+  </div>
+  <div class="nav-menu">
+    <span class="active">仓库总览</span>
+    <span>台账</span><span>行情</span><span>预警</span><span>设置</span>
+  </div>
+  <div style="display:flex;gap:14px;align-items:center;">
+    <span class="demo-badge">DEMO ② · HONEYGLASS</span>
+  </div>
+</nav>
+
+<main class="layout">
+
+  <!-- KPI Banner with Glow Rings -->
+  <section class="kpi-banner">
+    <div class="kpi-heading">Warehouse Snapshot · 仓库情况总览</div>
+
+    <div class="kpi-glow glow-gold" style="--pct:82%;">
+      <div class="ring"><div class="inner-val">82%</div></div>
+      <div class="meta">
+        <div class="label">INVENTORY</div>
+        <div class="value">2,847 瓶</div>
+        <div class="delta up">+186 this month</div>
+      </div>
+    </div>
+    <div class="kpi-glow glow-gold" style="--pct:68%;">
+      <div class="ring"><div class="inner-val">¥12.8M</div></div>
+      <div class="meta">
+        <div class="label">TOTAL VALUE</div>
+        <div class="value">¥12.8M</div>
+        <div class="delta up">+4.2%</div>
+      </div>
+    </div>
+    <div class="kpi-glow glow-gold" style="--pct:54%;">
+      <div class="ring"><div class="inner-val">¥2.14M</div></div>
+      <div class="meta">
+        <div class="label">MARGIN</div>
+        <div class="value">¥2.14M</div>
+        <div class="delta up">realized</div>
+      </div>
+    </div>
+    <div class="kpi-glow glow-safe" style="--pct:75%;">
+      <div class="ring"><div class="inner-val">+862K</div></div>
+      <div class="meta">
+        <div class="label">FLOAT P&L</div>
+        <div class="value">+¥862K</div>
+        <div class="delta up">float</div>
+      </div>
+    </div>
+    <div class="kpi-glow glow-safe" style="--pct:48%;">
+      <div class="ring"><div class="inner-val">42d</div></div>
+      <div class="meta">
+        <div class="label">TURNOVER</div>
+        <div class="value">42 天</div>
+        <div class="delta down">improving</div>
+      </div>
+    </div>
+    <div class="kpi-glow glow-risk" style="--pct:28%;">
+      <div class="ring"><div class="inner-val">7</div></div>
+      <div class="meta">
+        <div class="label">RISK</div>
+        <div class="value">7 项</div>
+        <div class="delta down">2 P0 · 5 P1</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alerts -->
+  <aside class="alerts">
+    <div class="s-title">
+      <span style="font-family:var(--serif)">风险预警</span>
+      <span class="blob-count">7 ACTIVE</span>
+    </div>
+
+    <div class="alert-row p0">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P0 · INVENTORY OUT</div>
+        <div class="text">飞天茅台 43° 跌破安全库存</div>
+        <div class="sub">剩余 12 瓶 · 安全线 50 瓶</div>
+      </div>
+      <span class="time">5m</span>
+    </div>
+    <div class="alert-row p0">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P0 · PRICE SPIKE</div>
+        <div class="text">生肖兔年批价单日跌 8.2%</div>
+        <div class="sub">成本线 ¥2,680 · 当前 ¥2,460</div>
+      </div>
+      <span class="time">12m</span>
+    </div>
+    <div class="alert-row p1">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P1 · STAGNANT 30D</div>
+        <div class="text">习酒窖藏 1988 · 32 天无动销</div>
+        <div class="sub">库存 48 瓶 · 建议降价</div>
+      </div>
+      <span class="time">1h</span>
+    </div>
+    <div class="alert-row p1">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P1 · CHANNEL LIMIT</div>
+        <div class="text">平台发布春节限价通知</div>
+        <div class="sub">飞天茅台限价 ¥2,799 · 2/1-2/15</div>
+      </div>
+      <span class="time">2h</span>
+    </div>
+    <div class="alert-row p1">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P1 · INVENTORY DIFF</div>
+        <div class="text">国台国标盘点差异 -3 瓶</div>
+        <div class="sub">账面 27 · 实盘 24</div>
+      </div>
+      <span class="time">1d</span>
+    </div>
+    <div class="alert-row p2">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P2 · AGING 142D</div>
+        <div class="text">王子酒八年陈 · 超 90 天账龄</div>
+      </div>
+      <span class="time">1d</span>
+    </div>
+    <div class="alert-row p2">
+      <span class="tier-dot"></span>
+      <div class="body">
+        <div class="tier">P2 · POLICY TRACE</div>
+        <div class="text">茅台：2027 出厂价调涨 6%</div>
+        <div class="sub">来源：公司公告 · 12/03</div>
+      </div>
+      <span class="time">3d</span>
+    </div>
+  </aside>
+
+  <!-- Inventory -->
+  <section class="inventory">
+    <div class="tbar">
+      <div class="seg">
+        <div class="seg-item active">ALL (47)</div>
+        <div class="seg-item">MAOTAI</div>
+        <div class="seg-item">XIJIU</div>
+        <div class="seg-item">GUOTAI</div>
+      </div>
+      <button class="btn-glow">+ RECORD</button>
+    </div>
+
+    <table class="inv">
+      <thead><tr>
+        <th>NAME</th><th>SPEC</th><th>QTY</th><th>COST</th><th>MARKET</th><th>P&L</th><th>GRADE</th><th>RISK</th>
+      </tr></thead>
+      <tbody>
+        <tr><td class="serif-name">飞天茅台</td><td class="mono-num">500ml · 53°</td><td class="mono-num">186</td><td class="mono-num">¥2,580</td><td class="glow-g">¥2,820</td><td class="safe-s">+9.3%</td><td><span class="grade-blob a"></span>A</td><td style="color:var(--safe-core)">OK</td></tr>
+        <tr><td class="serif-name">飞天茅台 43°</td><td class="mono-num">500ml · 43°</td><td class="risk-r">12</td><td class="mono-num">¥1,860</td><td class="mono-num">¥1,790</td><td class="risk-r">-3.8%</td><td><span class="grade-blob a"></span>A</td><td class="risk-r">OUT</td></tr>
+        <tr><td class="serif-name">生肖兔年</td><td class="mono-num">500ml · 53°</td><td class="mono-num">84</td><td class="mono-num">¥2,680</td><td class="risk-r">¥2,460</td><td class="risk-r">-8.2%</td><td><span class="grade-blob a"></span>S</td><td class="risk-r">WARN</td></tr>
+        <tr><td class="serif-name">习酒窖藏 1988</td><td class="mono-num">500ml · 53°</td><td class="mono-num">48</td><td class="mono-num">¥580</td><td class="mono-num">¥620</td><td class="safe-s">+6.9%</td><td><span class="grade-blob b"></span>B</td><td style="color:var(--warn-core)">STALL</td></tr>
+        <tr><td class="serif-name">国台国标 2016</td><td class="mono-num">500ml · 53°</td><td class="mono-num">24</td><td class="mono-num">¥420</td><td class="mono-num">¥445</td><td class="safe-s">+6.0%</td><td><span class="grade-blob b"></span>B</td><td style="color:var(--warn-core)">DIFF -3</td></tr>
+        <tr><td class="serif-name">王子酒八年陈</td><td class="mono-num">500ml · 53°</td><td class="mono-num">62</td><td class="mono-num">¥280</td><td class="mono-num">¥260</td><td class="risk-r">-7.1%</td><td><span class="grade-blob c"></span>C</td><td style="color:var(--warn-core)">AGE 142D</td></tr>
+        <tr><td class="serif-name">赖茅传承蓝</td><td class="mono-num">500ml · 53°</td><td class="mono-num">96</td><td class="mono-num">¥320</td><td class="glow-g">¥360</td><td class="safe-s">+12.5%</td><td><span class="grade-blob b"></span>B</td><td style="color:var(--safe-core)">OK</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Chart -->
+  <aside class="chart">
+    <div class="chart-head">
+      <div class="t" style="font-family:var(--serif)">360-Day Price · 飞天茅台</div>
+      <div class="range-seg">
+        <div class="seg">7D</div><div class="seg">30D</div>
+        <div class="seg active">90D</div><div class="seg">360D</div>
+      </div>
+    </div>
+
+    <svg class="g-chart" viewBox="0 0 400 260" preserveAspectRatio="none">
+      <line class="h-line" x1="0" y1="50" x2="400" y2="50"/>
+      <line class="h-line" x1="0" y1="110" x2="400" y2="110"/>
+      <line class="h-line" x1="0" y1="170" x2="400" y2="170"/>
+      <line class="h-line" x1="0" y1="230" x2="400" y2="230"/>
+      <line class="cost" x1="0" y1="140" x2="400" y2="140"/>
+      <polyline class="price" points="0,160 30,155 55,148 80,150 100,142 125,145 150,138 170,130 190,132 210,125 230,128 250,120 270,122 290,118 310,112 330,115 350,108 370,110 400,105"/>
+      <circle class="blob-marker" cx="100" cy="142" r="5"/>
+      <circle class="blob-marker" cx="210" cy="125" r="5"/>
+      <circle class="blob-marker" cx="350" cy="108" r="5"/>
+      <text class="axis-t" x="6" y="25">¥3,000</text>
+      <text class="axis-t" x="6" y="85">¥2,800</text>
+      <text class="axis-t" x="6" y="145">¥2,600 cost</text>
+      <text class="axis-t" x="6" y="205">¥2,400</text>
+      <text class="axis-t" x="0" y="252">09/01</text>
+      <text class="axis-t" x="100" y="252">10/15</text>
+      <text class="axis-t" x="200" y="252">11/15</text>
+      <text class="axis-t" x="300" y="252">12/01</text>
+    </svg>
+
+    <div class="g-metrics">
+      <div class="g-m"><div class="gl">CURRENT</div><div class="gv">¥2,820</div></div>
+      <div class="g-m"><div class="gl">YoY</div><div class="gv" style="color:var(--safe-core)">+12.5%</div></div>
+      <div class="g-m"><div class="gl">VOLATILITY</div><div class="gv">4.2%</div></div>
+    </div>
+  </aside>
+</main>
+
+<footer class="demo-foot">
+  UI Demo ② · <a href="https://stringers.io/styles/?s=honeyglass-rings">Honeyglass Rings</a> (stringers S级) × 茅台官网品牌融合<br>
+  Glowing honey gold blobs · mono numerals · hairline 0.75px
+</footer>
+</body>
+</html>

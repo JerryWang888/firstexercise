@@ -23,3 +23,5 @@ chuncang/
 chuncang-site/
 moutai-panama/
 .jiujia-preview/
+node_modules/
+.DS_Store
