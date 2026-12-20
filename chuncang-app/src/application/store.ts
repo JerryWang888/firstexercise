@@ -31,7 +31,7 @@ export interface Settings {
 }
 
 export interface AppState {
-  schemaVersion: 4;
+  schemaVersion: number;
   products: Product[];
   entries: LedgerEntry[];
   customers: Customer[];
@@ -59,7 +59,7 @@ function seed(now: number): AppState {
   const salesOrders = demoSalesOrders(products, customers, entries, now);
   const giftCards = demoGiftCards(products, entries, now);
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     products,
     entries,
     customers,
@@ -81,7 +81,7 @@ function isValidState(value: unknown): value is AppState {
   if (!value || typeof value !== 'object') return false;
   const state = value as Partial<AppState>;
   return (
-    state.schemaVersion === 4 &&
+    state.schemaVersion === 5 &&
     Array.isArray(state.products) &&
     Array.isArray(state.entries) &&
     Array.isArray(state.customers) &&
