@@ -33,6 +33,7 @@ import {
   signedMoney,
   sideAlertHtml,
   soHtml,
+  spiritHistoryHtml,
   statusOf,
   stockCardHtml,
   stockOf,
@@ -110,6 +111,9 @@ const ui = {
   nav: 'all',
   alertState: 'todo' as 'todo' | 'done',
   soState: 'all' as 'all' | 'pending' | 'shipped' | 'reversed',
+  soDate: 'all' as 'all' | 'today' | 'yesterday' | 'daybefore' | 'week' | 'month' | 'custom',
+  soFrom: 0 as number,
+  soTo: 0 as number,
   repGranularity: 'day' as 'day' | 'month' | 'year',
   selected: null as string | null,
   compare: [] as string[],
@@ -118,7 +122,12 @@ const ui = {
   recordType: 'in' as RecType,
   priceContext: '',
   p1Shown: false,
-  lastUndo: null as string | null
+  lastUndo: null as string | null,
+  sphSpiritId: '' as string,
+  sphFrom: 0 as number,
+  sphTo: 0 as number,
+  sphKind: '' as string,
+  priceSpiritId: '' as string
 };
 
 let cachedSeries: Record<string, number[]> | null = null;
@@ -379,9 +388,30 @@ function renderAll(): void {
 }
 
 function renderSales(model: ViewModel): void {
-  el('#soList').innerHTML = soHtml(model, ui.soState);
+  const now = new Date();
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const day0 = d.getTime();
+  const day1 = day0 - DAY;
+  const day2 = day0 - 2 * DAY;
+  const weekStart = day0 - ((now.getDay() + 6) % 7) * DAY; // 周一
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  let fromMs: number | undefined;
+  let toMs: number | undefined;
+  switch (ui.soDate) {
+    case 'today': fromMs = day0; toMs = day0 + DAY; break;
+    case 'yesterday': fromMs = day1; toMs = day0; break;
+    case 'daybefore': fromMs = day2; toMs = day1; break;
+    case 'week': fromMs = weekStart; toMs = day0 + DAY; break;
+    case 'month': fromMs = monthStart; toMs = day0 + DAY; break;
+    case 'custom': fromMs = ui.soFrom || undefined; toMs = ui.soTo ? ui.soTo + DAY - 1 : undefined; break;
+  }
+  el('#soList').innerHTML = soHtml(model, ui.soState, fromMs, toMs);
   document.querySelectorAll<HTMLElement>('#soSeg button').forEach(btn => {
     btn.classList.toggle('on', btn.dataset.sostate === ui.soState);
+  });
+  document.querySelectorAll<HTMLElement>('#soDateBar button[data-so-date]').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.soDate === ui.soDate);
   });
   document.querySelectorAll<HTMLElement>('#soList [data-so-act]').forEach(btn => {
     btn.onclick = () => handleSoAction(btn.dataset.soAct!, btn.dataset.so!);
@@ -1125,6 +1155,146 @@ function bind(): void {
     if (act === 'handle') store.handleAlert(key, 'handled', '已处理', 'user');
     else if (act === 'ignore') store.handleAlert(key, 'ignored', '忽略', 'user');
   });
+
+  // ===== data-sp-act：history / price =====
+  document.addEventListener('click', event => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-sp-act]');
+    if (!btn) return;
+    const act = btn.dataset.spAct!;
+    const spiritId = btn.dataset.sp!;
+    if (act === 'history') openSpHistory(spiritId);
+    else if (act === 'price') openPriceDialog(spiritId);
+  });
+
+  // ===== 侧边面板：关闭 / 筛选 =====
+  el('#sphClose').addEventListener('click', () => closeSpHistory());
+  input('#sphFrom').addEventListener('change', () => {
+    ui.sphFrom = dateToMs(input('#sphFrom').value);
+    renderSpHistoryBody();
+  });
+  input('#sphTo').addEventListener('change', () => {
+    ui.sphTo = dateToMs(input('#sphTo').value) + DAY - 1;
+    renderSpHistoryBody();
+  });
+  select('#sphKind').addEventListener('change', () => {
+    ui.sphKind = select('#sphKind').value;
+    renderSpHistoryBody();
+  });
+
+  // ===== 调价弹窗 =====
+  el('#priceClose').addEventListener('click', () => closePriceDialog());
+  el('#priceCancel').addEventListener('click', () => closePriceDialog());
+  el('#priceConfirm').addEventListener('click', () => {
+    const newFen = intOf(input('#priceNew'));
+    if (!ui.priceSpiritId) return;
+    store.updateProduct(ui.priceSpiritId, { referencePriceFen: newFen });
+    showToast(vm().lang === 'zh' ? '售价已更新' : 'Price updated');
+    closePriceDialog();
+  });
+
+  // ===== 打印 =====
+  const printBtn = (id: string) => {
+    const node = document.getElementById(id);
+    if (node) node.addEventListener('click', () => window.print());
+  };
+  printBtn('stockPrintBtn');
+  printBtn('soPrintBtn');
+  printBtn('repPrintBtn');
+  printBtn('stPrintBtn');
+
+  // ===== 销售单日期筛选 =====
+  el('#soDateBar').addEventListener('click', event => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-so-date]');
+    if (!btn) return;
+    ui.soDate = (btn.dataset.soDate ?? 'all') as typeof ui.soDate;
+    renderSales(vm());
+  });
+  input('#soFromDate').addEventListener('change', () => {
+    ui.soDate = 'custom';
+    ui.soFrom = dateToMs(input('#soFromDate').value);
+    renderSales(vm());
+  });
+  input('#soToDate').addEventListener('change', () => {
+    ui.soDate = 'custom';
+    ui.soTo = dateToMs(input('#soToDate').value);
+    renderSales(vm());
+  });
+}
+
+/* ---------- 辅助：侧边面板 / 调价弹窗 ---------- */
+
+function dateToMs(ymd: string): number {
+  if (!ymd) return 0;
+  const parts = ymd.split('-').map(Number);
+  const y = parts[0] ?? 0;
+  const m = parts[1] ?? 1;
+  const d = parts[2] ?? 1;
+  return new Date(y, m - 1, d).getTime();
+}
+
+function openSpHistory(spiritId: string): void {
+  const model = vm();
+  const product = productById(model, spiritId);
+  if (!product) return;
+  ui.sphSpiritId = spiritId;
+  // 默认近 30 天
+  const now = Date.now();
+  ui.sphFrom = now - 30 * DAY;
+  ui.sphTo = now;
+  ui.sphKind = '';
+  const fromInput = document.getElementById('sphFrom') as HTMLInputElement;
+  const toInput = document.getElementById('sphTo') as HTMLInputElement;
+  if (fromInput) fromInput.value = msToDate(ui.sphFrom);
+  if (toInput) toInput.value = msToDate(ui.sphTo);
+  el('#sphTitle').textContent = nameOf(product, model.lang);
+  el('#spHistoryPanel').hidden = false;
+  renderSpHistoryBody();
+}
+
+function closeSpHistory(): void {
+  el('#spHistoryPanel').hidden = true;
+  ui.sphSpiritId = '';
+}
+
+function renderSpHistoryBody(): void {
+  const model = vm();
+  if (!ui.sphSpiritId) return;
+  const product = productById(model, ui.sphSpiritId);
+  if (!product) return;
+  const kinds = ui.sphKind ? [ui.sphKind as any] : undefined;
+  const entries = store.getSpiritEntries(ui.sphSpiritId, {
+    from: ui.sphFrom || undefined,
+    to: ui.sphTo || undefined,
+    kinds
+  });
+  el('#sphBody').innerHTML = spiritHistoryHtml(model, product, entries);
+}
+
+function msToDate(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function openPriceDialog(spiritId: string): void {
+  const model = vm();
+  const product = productById(model, spiritId);
+  if (!product) return;
+  ui.priceSpiritId = spiritId;
+  el('#priceSpName').textContent = nameOf(product, model.lang);
+  const curFen = product.referencePriceFen;
+  input('#priceCur').value = String(curFen);
+  input('#priceNew').value = String(curFen);
+  el('#priceMask').hidden = false;
+  input('#priceNew').focus();
+  input('#priceNew').select();
+}
+
+function closePriceDialog(): void {
+  el('#priceMask').hidden = true;
+  ui.priceSpiritId = '';
 }
 
 /* ---------- 红冲/反结账 ---------- */

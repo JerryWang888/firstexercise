@@ -95,7 +95,8 @@
             <button data-mode="cards" data-i18n="cardView">卡片</button>
           </div>
           <div class="spacer"></div>
-          <button class="btn-ghost" id="compareBtn" style="font-size:11px">对比选中 <span id="cmpCount">0</span>/6</button>
+          <button class="btn-ghost noprint" id="stockPrintBtn" style="font-size:11px" data-i18n="printStock">打印库存</button>
+          <button class="btn-ghost noprint" id="compareBtn" style="font-size:11px">对比选中 <span id="cmpCount">0</span>/6</button>
         </div>
         <table>
           <thead><tr>
@@ -107,6 +108,7 @@
             <th data-sort="ref" class="r" data-i18n="colRef">当前批价</th>
             <th data-sort="pnl" class="r" data-i18n="colPnl">浮盈浮亏</th>
             <th data-sort="status" data-i18n="colStatus">状态</th>
+            <th class="noprint" data-i18n="colAct">操作</th>
           </tr></thead>
           <tbody id="tableBody"></tbody>
         </table>
@@ -149,13 +151,24 @@
           <h1 data-i18n="soTitle">销售单</h1>
           <span data-i18n="soSub">两步走：先创建，再发货</span>
         </div>
-        <button class="btn-primary" id="newSoBtn" data-i18n="soCreate">新建销售单</button>
+        <button class="btn-primary noprint" id="newSoBtn" data-i18n="soCreate">新建销售单</button>
       </div>
       <div class="seg" id="soSeg">
         <button class="on" data-sostate="all" data-i18n="all">全部</button>
         <button data-sostate="pending" data-i18n="soPending">待发货</button>
         <button data-sostate="shipped" data-i18n="soShipped">已发货</button>
         <button data-sostate="reversed" data-i18n="soReversed">已反结账</button>
+      </div>
+      <div class="so-date-bar noprint" id="soDateBar">
+        <button class="chip on" data-so-date="all" data-i18n="dAll">全部</button>
+        <button class="chip" data-so-date="today" data-i18n="dToday">今天</button>
+        <button class="chip" data-so-date="yesterday" data-i18n="dYesterday">昨天</button>
+        <button class="chip" data-so-date="daybefore" data-i18n="dDayBefore">前天</button>
+        <button class="chip" data-so-date="week" data-i18n="dThisWeek">本周</button>
+        <button class="chip" data-so-date="month" data-i18n="dThisMonth">本月</button>
+        <label class="field-s"><span data-i18n="dFrom">起</span><input id="soFromDate" type="date"></label>
+        <label class="field-s"><span data-i18n="dTo">止</span><input id="soToDate" type="date"></label>
+        <button class="btn-ghost sm" id="soPrintBtn" data-i18n="printSales">打印销售单</button>
       </div>
       <div id="soList"></div>
     </section>
@@ -167,6 +180,7 @@
           <h1 data-i18n="repTitle">经营报表</h1>
           <span data-i18n="repSub">按日 / 月 / 年聚合营业额、成本、毛利</span>
         </div>
+        <button class="btn-ghost noprint" id="repPrintBtn" data-i18n="printReport">打印报表</button>
       </div>
       <div class="seg" id="repSeg">
         <button class="on" data-rep="day" data-i18n="repDaily">日报</button>
@@ -221,7 +235,10 @@
           <h1 data-i18n="stTitle">库存盘点</h1>
           <span data-i18n="stSub">选仓库 → 自动拉库存明细 → 填实盘 → 批量提交</span>
         </div>
-        <button class="btn-primary" id="newStBtn" data-i18n="stNewTask">新建盘点单</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn-ghost noprint" id="stPrintBtn" data-i18n="printStocktake">打印盘点表</button>
+          <button class="btn-primary noprint" id="newStBtn" data-i18n="stNewTask">新建盘点单</button>
+        </div>
       </div>
       <div class="st-toolbar">
         <label class="field-s"><span data-i18n="stWarehouse">仓库</span>
@@ -252,6 +269,56 @@
   <aside class="panel">
     <div class="panel-in" id="panelBody"></div>
   </aside>
+
+  <!-- 商品变动详情侧边面板 -->
+  <aside class="side-panel" id="spHistoryPanel" hidden>
+    <div class="sph-head">
+      <div class="sph-title" id="sphTitle">—</div>
+      <button class="btn-ghost sm" id="sphClose" data-i18n="close">关闭</button>
+    </div>
+    <div class="sph-filters noprint">
+      <label class="field-s"><span data-i18n="dFrom">起</span><input type="date" id="sphFrom"></label>
+      <label class="field-s"><span data-i18n="dTo">止</span><input type="date" id="sphTo"></label>
+      <select id="sphKind" class="field-s">
+        <option value="" data-i18n="spKindAll">全部类型</option>
+        <option value="in" data-i18n="kind_purchase">进货</option>
+        <option value="out" data-i18n="kind_sale">销售</option>
+        <option value="transfer-in" data-i18n="kind_stockin">调拨入</option>
+        <option value="transfer-out" data-i18n="kind_stockout">调拨出</option>
+        <option value="stocktake" data-i18n="kind_stocktake">盘盈</option>
+        <option value="loss" data-i18n="kind_stocktakeloss">盘亏</option>
+        <option value="undo" data-i18n="kind_undo">撤销</option>
+        <option value="reversal" data-i18n="kind_reversal">红冲</option>
+        <option value="gift-out" data-i18n="kind_giftout">提货卡发放</option>
+        <option value="gift-redeem" data-i18n="kind_giftredeem">提货卡兑换</option>
+      </select>
+      <div class="sph-sum" id="sphSum"></div>
+    </div>
+    <div class="sph-body" id="sphBody"></div>
+  </aside>
+
+  <!-- 调价弹窗 -->
+  <div class="modal-mask" id="priceMask" hidden>
+    <div class="modal" style="width:360px">
+      <div class="modal-head">
+        <div id="priceSpName" style="font-weight:600">—</div>
+        <button class="btn-ghost sm" id="priceClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-b"><span data-i18n="curPrice">当前参考售价（分）</span>
+          <input id="priceCur" type="number" disabled>
+        </label>
+        <label class="field-b"><span data-i18n="newPrice">新参考售价（分，整数）</span>
+          <input id="priceNew" type="number" min="0" step="1" placeholder="例如 50000 = ￥500">
+        </label>
+        <div class="dim" style="font-size:11px;margin-top:4px" data-i18n="priceNote">* 此价格为展示参考价，不影响进货/销售实际成本</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-ghost" id="priceCancel" data-i18n="cancel">取消</button>
+        <button class="btn-primary" id="priceConfirm" data-i18n="save">保存</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- 底部导航 -->

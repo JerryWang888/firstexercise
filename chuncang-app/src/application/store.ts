@@ -448,6 +448,30 @@ export class Store {
     this.emit();
   }
 
+  // ===== 需求 1 & 2：商品变动详情查询 + 调价 =====
+
+  /** 查询某款商品的变动流水，支持日期/类型/仓库筛选 */
+  getSpiritEntries(
+    spiritId: string,
+    opts: { from?: number; to?: number; kinds?: import('../domain/models').LedgerKind[]; warehouse?: import('../domain/models').WarehouseId } = {}
+  ): LedgerEntry[] {
+    return this.state.entries
+      .filter(e => e.spiritId === spiritId)
+      .filter(e => opts.from === undefined || e.occurredAt >= opts.from)
+      .filter(e => opts.to === undefined || e.occurredAt <= opts.to)
+      .filter(e => !opts.kinds || opts.kinds.length === 0 || opts.kinds.includes(e.kind))
+      .filter(e => !opts.warehouse || e.warehouse === opts.warehouse)
+      .sort((a, b) => b.occurredAt - a.occurredAt);
+  }
+
+  /** 调价：改商品 referencePriceFen（展示用售价，不影响实际交易成本） */
+  updateProduct(productId: string, patch: Partial<Pick<Product, 'referencePriceFen' | 'safetyStockBottles' | 'nameZh' | 'nameEn' | 'brandZh' | 'brandEn' | 'spec'>>): void {
+    const product = this.state.products.find(p => p.id === productId);
+    if (!product) throw new Error('PRODUCT_NOT_FOUND');
+    this.state.products = this.state.products.map(p => (p.id === productId ? { ...p, ...patch } : p));
+    this.emit();
+  }
+
   toggleWatch(spiritId: string): void {
     const watch = this.state.settings.watch.includes(spiritId)
       ? this.state.settings.watch.filter(id => id !== spiritId)

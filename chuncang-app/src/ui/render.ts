@@ -353,6 +353,10 @@ export function stockCardHtml(vm: ViewModel, product: Product): string {
       <span>${t(vm, 'priceNow')} <b>${money(product.referencePriceFen)}</b></span>
       <span class="pl ${pnl >= 0 ? 'up' : 'down'}">${signedMoney(pnl)}</span>
     </div>
+    <div class="card-acts noprint">
+      <button class="btn-ghost sm" data-sp-act="history" data-sp="${product.id}">${t(vm, 'spHistory')}</button>
+      <button class="btn-ghost sm" data-sp-act="price" data-sp="${product.id}">${t(vm, 'spPrice')}</button>
+    </div>
   </div>`;
 }
 
@@ -374,6 +378,10 @@ export function tableRowHtml(vm: ViewModel, product: Product, selected: boolean)
     <td class="r">${money(product.referencePriceFen)}</td>
     <td class="r"><span class="${pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'flat'}">${signedMoney(pnl)}</span></td>
     <td><span class="tag ${status}">${t(vm, status)}</span></td>
+    <td class="row-acts noprint">
+      <button class="btn-ghost sm" data-sp-act="history" data-sp="${product.id}" title="${t(vm, 'spHistory')}">${t(vm, 'spHistory')}</button>
+      <button class="btn-ghost sm" data-sp-act="price" data-sp="${product.id}" title="${t(vm, 'spPrice')}">${t(vm, 'spPrice')}</button>
+    </td>
   </tr>`;
 }
 
@@ -573,8 +581,10 @@ export function recordOptionHtml(vm: ViewModel): string {
 
 // ===== 销售单 / 报表 / 客户 / 提货卡 / 流水 =====
 
-export function soHtml(vm: ViewModel, state: 'all' | 'pending' | 'shipped' | 'reversed'): string {
-  const orders = vm.salesOrders.filter(o => state === 'all' || o.status === state);
+export function soHtml(vm: ViewModel, state: 'all' | 'pending' | 'shipped' | 'reversed', fromMs?: number, toMs?: number): string {
+  let orders = vm.salesOrders.filter(o => state === 'all' || o.status === state);
+  if (fromMs) orders = orders.filter(o => o.createdAt >= fromMs);
+  if (toMs) orders = orders.filter(o => o.createdAt <= toMs);
   if (orders.length === 0) return `<div class="empty">${t(vm, 'repEmpty')}</div>`;
   return orders
     .slice()
@@ -939,5 +949,65 @@ export function alertRulesHtml(vm: ViewModel): string {
       <span class="dim">${t(vm, 'ruleSub')}</span>
     </div>
     ${rows}
+  </div>`;
+}
+
+/** 侧边面板：商品变动流水列表 + 汇总 */
+export function spiritHistoryHtml(
+  vm: ViewModel,
+  product: Product,
+  entries: LedgerEntry[]
+): string {
+  const head = entries.reduce(
+    (s, e) => {
+      if (e.bottlesDelta > 0) { s.inBottles += e.bottlesDelta; s.inCost += e.costDeltaFen; }
+      else { s.outBottles += -e.bottlesDelta; s.outCost += -e.costDeltaFen; }
+      return s;
+    },
+    { inBottles: 0, outBottles: 0, inCost: 0, outCost: 0 }
+  );
+  const netBottles = head.inBottles - head.outBottles;
+  const productName = nameOf(product, vm.lang);
+  if (entries.length === 0) {
+    return `<div class="empty"><b>${t(vm, 'spNoEntries')}</b></div>
+      <div class="sph-sum">
+        <span>${t(vm, 'spSumIn')} <b>+${head.inBottles}</b> <span class="dim">${money(head.inCost)}</span></span>
+        <span>${t(vm, 'spSumOut')} <b>-${head.outBottles}</b> <span class="dim">${money(head.outCost)}</span></span>
+        <span>${t(vm, 'spSumNet')} <b>${netBottles >= 0 ? '+' : ''}${netBottles}</b></span>
+      </div>`;
+  }
+  const rows = entries.map(e => {
+    const k = flowKind(vm, e);
+    const cu = e.customerId ? vm.customers.find(c => c.id === e.customerId) : undefined;
+    const cuName = cu ? (vm.lang === 'zh' ? cu.nameZh : cu.nameEn ?? cu.nameZh) : '';
+    const del = e.bottlesDelta > 0 ? `+${e.bottlesDelta}` : String(e.bottlesDelta);
+    const cls = e.bottlesDelta > 0 ? 'pos' : 'neg';
+    const unit = e.unitPriceFen !== undefined && e.unitPriceFen > 0 ? money(e.unitPriceFen) : '';
+    const cogs = e.cogsFen !== undefined && e.cogsFen !== 0 ? money(e.cogsFen) : '';
+    const gross = e.grossProfitFen !== undefined ? signedMoney(e.grossProfitFen) : '';
+    const cuTag = cuName ? ` · <span class="dim">${esc(cuName)}</span>` : '';
+    const note = e.note ? ` · <span class="dim">${esc(e.note)}</span>` : '';
+    return `<tr>
+      <td class="dim">${shortDate(vm, e.occurredAt)} ${shortTime(vm, e.occurredAt)}</td>
+      <td><span class="k ${k.cls}">${k.label}</span></td>
+      <td class="dim">${esc(e.warehouse)}</td>
+      <td class="r ${cls}">${del}</td>
+      <td class="r dim">${money(e.costDeltaFen)}</td>
+      <td class="r">${unit}</td>
+      <td class="r dim">${cogs}</td>
+      <td class="r">${gross}</td>
+      <td>${cuTag}${note}</td>
+    </tr>`;
+  }).join('');
+  return `<table class="ledger-table sph-table">
+    <thead><tr>
+      <th>时间</th><th>类型</th><th>仓库</th><th class="r">瓶数</th><th class="r">成本变动</th><th class="r">单价</th><th class="r dim">成本价</th><th class="r">毛利</th><th>备注</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="sph-sum noprint">
+    <span>${t(vm, 'spSumIn')} <b>+${head.inBottles}</b> <span class="dim">${money(head.inCost)}</span></span>
+    <span>${t(vm, 'spSumOut')} <b>-${head.outBottles}</b> <span class="dim">${money(head.outCost)}</span></span>
+    <span>${t(vm, 'spSumNet')} <b>${netBottles >= 0 ? '+' : ''}${netBottles}</b></span>
   </div>`;
 }
