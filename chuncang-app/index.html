@@ -85,27 +85,41 @@
 
     <!-- 库存 -->
     <section class="view" id="view-stock">
-      <div class="filters" id="stockFilters"></div>
-      <div class="stock-list" id="stockList"></div>
-      <div class="table-wrap" id="tableWrap">
-        <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap">
-          <span id="tableCount" style="font-size:11px;color:var(--dim)"></span>
+      <div class="stock-toolbar">
+        <input type="search" id="stockSearch" class="stock-search noprint" placeholder="搜索商品名 / 品牌 / 规格…">
+        <div class="stock-toolbar-right">
           <div class="mode" id="viewMode">
             <button class="on" data-mode="table" data-i18n="tableView">表格</button>
+            <button data-mode="aggregate" data-i18n="aggregateView">聚合</button>
             <button data-mode="cards" data-i18n="cardView">卡片</button>
           </div>
+          <button class="btn-ghost noprint" id="stockPrintBtn" style="font-size:11px" data-i18n="printStock">打印</button>
+        </div>
+      </div>
+      <div class="stock-filters">
+        <div class="chip-row" id="catChips"></div>
+        <div class="chip-row" id="brandChips"></div>
+        <div class="chip-row" id="whChips"></div>
+      </div>
+      <div class="stock-list noprint" id="stockList"></div>
+      <div id="aggregateBlock" hidden></div>
+      <div class="table-wrap noprint" id="tableWrap">
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+          <span id="tableCount" style="font-size:11px;color:var(--dim)"></span>
           <div class="spacer"></div>
-          <button class="btn-ghost noprint" id="stockPrintBtn" style="font-size:11px" data-i18n="printStock">打印库存</button>
           <button class="btn-ghost noprint" id="compareBtn" style="font-size:11px">对比选中 <span id="cmpCount">0</span>/6</button>
+          <div class="pagination noprint" id="pagination"></div>
         </div>
         <table>
           <thead><tr>
             <th style="width:34px"><input type="checkbox" class="chk" id="chkAll"></th>
+            <th data-sort="cat" data-i18n="colCat">分类</th>
             <th data-sort="name" data-i18n="colName">酒品</th>
+            <th data-sort="brand" data-i18n="colBrand">品牌</th>
             <th data-sort="wh" data-i18n="colWh">仓位</th>
             <th data-sort="qty" class="r" data-i18n="colQty">数量</th>
             <th data-sort="cost" class="r" data-i18n="colCost">成本</th>
-            <th data-sort="ref" class="r" data-i18n="colRef">当前批价</th>
+            <th data-sort="ref" class="r" data-i18n="colRef">参考价</th>
             <th data-sort="pnl" class="r" data-i18n="colPnl">浮盈浮亏</th>
             <th data-sort="status" data-i18n="colStatus">状态</th>
             <th class="noprint" data-i18n="colAct">操作</th>

@@ -34,7 +34,7 @@ describe('Store 持久化 STO-I', () => {
 
   it('首次打开生成演示台账，并含有断货 P0', () => {
     const store = new Store(storage, clock);
-    expect(store.snapshot.products).toHaveLength(20);
+    expect(store.snapshot.products.length).toBeGreaterThan(1500);
     expect(store.snapshot.entries.length).toBeGreaterThan(0);
     const p0 = store.alerts().filter(alert => alert.level === 'P0');
     expect(p0.length).toBeGreaterThan(0);

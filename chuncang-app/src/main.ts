@@ -105,9 +105,12 @@ const ui = {
   filter: 'all' as Filter,
   cat: 'all' as Category | 'all',
   q: '',
-  sort: 'qty' as 'name' | 'wh' | 'qty' | 'cost' | 'ref' | 'pnl' | 'status',
+  brand: 'all' as string,
+  wh: 'all' as string,
+  page: 1 as number,
+  sort: 'qty' as 'cat' | 'brand' | 'name' | 'wh' | 'qty' | 'cost' | 'ref' | 'pnl' | 'status',
   sortDir: -1,
-  mode: 'table' as 'table' | 'cards',
+  mode: 'table' as 'table' | 'aggregate' | 'cards',
   nav: 'all',
   alertState: 'todo' as 'todo' | 'done',
   soState: 'all' as 'all' | 'pending' | 'shipped' | 'reversed',
@@ -162,21 +165,100 @@ function vm(): ViewModel {
 function filtered(model: ViewModel): Product[] {
   const query = ui.q.trim().toLowerCase();
   return model.products.filter(product => {
-    const status = statusOf(model, product);
-    if (ui.filter !== 'all' && status !== ui.filter) return false;
-    if (ui.nav === 'todo' && status === 'ok') return false;
-    if (ui.nav === 'store' || ui.nav === 'warehouse' || ui.nav === 'consignment') {
-      if (stockOf(model, product.id).byWarehouse[ui.nav] <= 0) return false;
+    if (ui.cat !== 'all' && product.category !== ui.cat) return false;
+    if (ui.brand !== 'all' && product.brandZh !== ui.brand) return false;
+    if (ui.filter !== 'all' && statusOf(model, product) !== ui.filter) return false;
+    if (ui.nav === 'todo' && statusOf(model, product) === 'ok') return false;
+    if (ui.wh === 'store' || ui.wh === 'warehouse' || ui.wh === 'consignment') {
+      if (stockOf(model, product.id).byWarehouse[ui.wh] <= 0) return false;
     }
-    if (ui.nav === 'transit' && stockOf(model, product.id).inTransit <= 0) return false;
     if (query) {
-      const haystack = [product.nameZh, product.nameEn, product.brandZh, product.brandEn, product.spec]
+      const haystack = [product.nameZh, product.nameEn, product.brandZh, product.brandEn, product.spec, product.id]
         .join(' ')
         .toLowerCase();
       if (!haystack.includes(query)) return false;
     }
     return true;
   });
+}
+
+function renderCatChips(model: ViewModel): void {
+  const counts: Record<string, number> = { all: model.products.length, baijiu: 0, wine: 0, whisky: 0, beer: 0 };
+  for (const p of model.products) counts[p.category] = (counts[p.category] ?? 0) + 1;
+  const items: Array<[string, string]> = [
+    ['all', `全部 (${counts.all})`],
+    ['baijiu', `白酒 (${counts.baijiu})`],
+    ['wine', `红酒 (${counts.wine})`],
+    ['whisky', `洋酒 (${counts.whisky})`],
+    ['beer', `啤酒 (${counts.beer})`]
+  ];
+  el('#catChips').innerHTML = items
+    .map(([k, label]) => `<button class="chip ${ui.cat === k ? 'on' : ''}" data-cat="${k}">${label}</button>`)
+    .join('');
+}
+
+function renderBrandChips(model: ViewModel): void {
+  const brands = new Map<string, number>();
+  for (const p of model.products) {
+    const key = p.brandZh ?? p.brandEn ?? '其他';
+    brands.set(key, (brands.get(key) ?? 0) + 1);
+  }
+  const sorted = [...brands.entries()].sort((a, b) => b[1] - a[1]);
+  const top = sorted.slice(0, 12);  // 动态 top 12 品牌
+  el('#brandChips').innerHTML =
+    `<button class="chip ${ui.brand === 'all' ? 'on' : ''}" data-brand="all">全部品牌</button>` +
+    top.map(([b, n]) => `<button class="chip ${ui.brand === b ? 'on' : ''}" data-brand="${b}">${b} (${n})</button>`).join('');
+}
+
+function renderWhChips(model: ViewModel): void {
+  const counts = { all: 0, store: 0, warehouse: 0, consignment: 0 };
+  for (const p of model.products) {
+    const s = stockOf(model, p.id);
+    counts.all++;
+    if (s.byWarehouse.store > 0) counts.store++;
+    if (s.byWarehouse.warehouse > 0) counts.warehouse++;
+    if (s.byWarehouse.consignment > 0) counts.consignment++;
+  }
+  el('#whChips').innerHTML = [
+    ['all', `全部 (${counts.all})`],
+    ['store', `门店 (${counts.store})`],
+    ['warehouse', `仓库 (${counts.warehouse})`],
+    ['consignment', `寄售 (${counts.consignment})`]
+  ].map(([k, label]) => `<button class="chip ${ui.wh === k ? 'on' : ''}" data-wh="${k}">${label}</button>`).join('');
+}
+
+function renderAggregate(model: ViewModel): void {
+  const list = filtered(model);
+  const byCat = new Map<string, { count: number; bottles: number; cost: number; brands: Map<string, { count: number; bottles: number; cost: number }> }>();
+  for (const p of list) {
+    const st = stockOf(model, p.id);
+    const cat = p.category;
+    const brand = p.brandZh ?? p.brandEn ?? '其他';
+    if (!byCat.has(cat)) byCat.set(cat, { count: 0, bottles: 0, cost: 0, brands: new Map() });
+    const g = byCat.get(cat)!;
+    g.count++;
+    g.bottles += st.totalBottles;
+    g.cost += st.remainingCostFen;
+    if (!g.brands.has(brand)) g.brands.set(brand, { count: 0, bottles: 0, cost: 0 });
+    const b = g.brands.get(brand)!;
+    b.count++;
+    b.bottles += st.totalBottles;
+    b.cost += st.remainingCostFen;
+  }
+  const catLabels: Record<string, string> = { baijiu: '🥃 白酒', wine: '🍷 红酒', whisky: '🥃 洋酒', beer: '🍺 啤酒' };
+  let html = '';
+  const grandTotalBottles = [...byCat.values()].reduce((s, c) => s + c.bottles, 0);
+  const grandTotalCost = [...byCat.values()].reduce((s, c) => s + c.cost, 0);
+  html += `<div class="agg-grand">合计 ${list.length} 款 · 总库存 ${grandTotalBottles.toLocaleString()} · 总金额 ¥${(grandTotalCost / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>`;
+  for (const [cat, g] of [...byCat.entries()].sort((a, b) => b[1].cost - a[1].cost)) {
+    html += `<div class="agg-cat"><div class="agg-cat-head"><b>${catLabels[cat] ?? cat}</b> <span class="agg-sub">${g.count} 款 · 库存 ${g.bottles.toLocaleString()} · ¥${(g.cost / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></div>`;
+    const sorted = [...g.brands.entries()].sort((a, b) => b[1].cost - a[1].cost);
+    for (const [brand, b] of sorted) {
+      html += `<div class="agg-brand"><span>${brand}</span> <span>${b.count} 款</span> <span>${b.bottles.toLocaleString()} 单位</span> <span>¥${(b.cost / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></div>`;
+    }
+    html += '</div>';
+  }
+  el('#aggregateBlock').innerHTML = html;
 }
 
 /* ---------- 渲染 ---------- */
@@ -209,7 +291,10 @@ function renderSummary(model: ViewModel): void {
   badge.hidden = count === 0;
 }
 
+const PAGE_SIZE = 50;
+
 function renderStock(model: ViewModel): void {
+  if (ui.mode !== 'cards') return;
   const rank: Record<StockStatus, number> = { low: 0, slow: 1, over: 2, ok: 3 };
   const list = filtered(model)
     .slice()
@@ -217,7 +302,8 @@ function renderStock(model: ViewModel): void {
       (a, b) =>
         rank[statusOf(model, a)] - rank[statusOf(model, b)] ||
         stockOf(model, b.id).remainingCostFen - stockOf(model, a.id).remainingCostFen
-    );
+    )
+    .slice(0, 100);  // 卡片模式只渲染 top 100（避免 DOM 爆炸）
   el('#stockList').innerHTML = list.length
     ? list.map(product => stockCardHtml(model, product)).join('')
     : `<div class="empty"><b>${t(model, 'emptyStock')}</b></div>`;
@@ -232,42 +318,59 @@ function renderFilters(model: ViewModel): void {
     ['over', t(model, 'over')],
     ['slow', t(model, 'slow')]
   ];
-  el('#stockFilters').innerHTML = items
+  // 渲染到 stockFilters（已被移到 chip 之外，保留状态 chip）
+  const sf = document.querySelector<HTMLElement>('#stockFilters');
+  if (sf) sf.innerHTML = items
     .map(([key, label]) => `<button class="chip ${ui.filter === key ? 'on' : ''}" data-filter="${key}">${label}<span class="c">${counts[key]}</span></button>`)
     .join('');
 }
 
 function renderTable(model: ViewModel): void {
-  const list = filtered(model).slice();
   const dir = ui.sortDir;
+  let list = filtered(model).slice();
   list.sort((a, b) => {
+    if (ui.sort === 'cat') return a.category.localeCompare(b.category) * dir;
+    if (ui.sort === 'brand') return (a.brandZh ?? '').localeCompare(b.brandZh ?? '') * dir;
     if (ui.sort === 'name') return nameOf(a, model.lang).localeCompare(nameOf(b, model.lang)) * dir;
-    let left = 0;
-    let right = 0;
-    if (ui.sort === 'qty') {
-      left = stockOf(model, a.id).totalBottles;
-      right = stockOf(model, b.id).totalBottles;
-    } else if (ui.sort === 'cost') {
-      left = stockOf(model, a.id).averageCostFen;
-      right = stockOf(model, b.id).averageCostFen;
-    } else if (ui.sort === 'ref') {
-      left = a.referencePriceFen;
-      right = b.referencePriceFen;
-    } else if (ui.sort === 'pnl') {
+    let left = 0, right = 0;
+    if (ui.sort === 'qty') { left = stockOf(model, a.id).totalBottles; right = stockOf(model, b.id).totalBottles; }
+    else if (ui.sort === 'cost') { left = stockOf(model, a.id).averageCostFen; right = stockOf(model, b.id).averageCostFen; }
+    else if (ui.sort === 'ref') { left = a.referencePriceFen; right = b.referencePriceFen; }
+    else if (ui.sort === 'pnl') {
       left = (a.referencePriceFen - stockOf(model, a.id).averageCostFen) * stockOf(model, a.id).totalBottles;
       right = (b.referencePriceFen - stockOf(model, b.id).averageCostFen) * stockOf(model, b.id).totalBottles;
-    } else if (ui.sort === 'status') {
-      left = statusOf(model, a).charCodeAt(0);
-      right = statusOf(model, b).charCodeAt(0);
-    } else {
-      left = stockOf(model, a.id).totalBottles;
-      right = stockOf(model, b.id).totalBottles;
-    }
+    } else if (ui.sort === 'status') { left = statusOf(model, a).charCodeAt(0); right = statusOf(model, b).charCodeAt(0); }
+    else { left = stockOf(model, a.id).totalBottles; right = stockOf(model, b.id).totalBottles; }
     return (left - right) * dir;
   });
-  el('#tableBody').innerHTML = list.map(product => tableRowHtml(model, product, ui.selected === product.id)).join('');
-  el('#tableCount').textContent = `${list.length} ${model.lang === 'zh' ? '条' : 'items'}`;
+  // 分页
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (ui.page > totalPages) ui.page = totalPages;
+  const start = (ui.page - 1) * PAGE_SIZE;
+  const pageSlice = list.slice(start, start + PAGE_SIZE);
+  el('#tableBody').innerHTML = pageSlice.map(product => tableRowHtml(model, product, ui.selected === product.id)).join('');
+  el('#tableCount').textContent = `${total} ${model.lang === 'zh' ? '条' : 'items'} · 第 ${ui.page}/${totalPages} 页`;
   el('#cmpCount').textContent = String(ui.compare.length);
+  // 分页控件
+  const pag = el('#pagination');
+  if (totalPages <= 1) {
+    pag.innerHTML = '';
+  } else {
+    let pager = '';
+    pager += `<button class="pg-btn" data-pg="${ui.page - 1}" ${ui.page === 1 ? 'disabled' : ''}>‹</button>`;
+    const maxBtn = 7;
+    let s = Math.max(1, ui.page - Math.floor(maxBtn / 2));
+    let e = Math.min(totalPages, s + maxBtn - 1);
+    if (e - s + 1 < maxBtn) s = Math.max(1, e - maxBtn + 1);
+    if (s > 1) pager += `<button class="pg-btn" data-pg="1">1</button>`;
+    if (s > 2) pager += `<span class="pg-ell">…</span>`;
+    for (let i = s; i <= e; i++) pager += `<button class="pg-btn ${i === ui.page ? 'on' : ''}" data-pg="${i}">${i}</button>`;
+    if (e < totalPages - 1) pager += `<span class="pg-ell">…</span>`;
+    if (e < totalPages) pager += `<button class="pg-btn" data-pg="${totalPages}">${totalPages}</button>`;
+    pager += `<button class="pg-btn" data-pg="${ui.page + 1}" ${ui.page === totalPages ? 'disabled' : ''}>›</button>`;
+    pag.innerHTML = pager;
+  }
 }
 
 function renderAlerts(model: ViewModel): void {
@@ -348,6 +451,16 @@ function applyMode(): void {
   const wide = window.matchMedia('(min-width:1200px)').matches;
   const tableWrap = el('#tableWrap');
   const list = el('#stockList');
+  const agg = el('#aggregateBlock');
+  if (ui.mode === 'aggregate') {
+    tableWrap.hidden = true;
+    list.hidden = true;
+    agg.hidden = false;
+  } else {
+    tableWrap.hidden = false;
+    list.hidden = false;
+    agg.hidden = true;
+  }
   if (wide && ui.mode === 'cards') {
     tableWrap.classList.add('cards-mode');
     list.style.display = 'grid';
@@ -369,9 +482,13 @@ function renderAll(): void {
   fillRecord(model);
   renderSummary(model);
   el('#kpis').innerHTML = kpiHtml(model);
-  renderFilters(model);
+  renderCatChips(model);
+  renderBrandChips(model);
+  renderWhChips(model);
+  renderFilters(model);  // 状态 chip（low/over/slow）
   renderStock(model);
   renderTable(model);
+  renderAggregate(model);
   renderAlerts(model);
   renderAlertRules(model);
   renderMarket(model);
@@ -935,8 +1052,45 @@ function bind(): void {
   el('#viewMode').addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-mode]');
     if (!button) return;
-    ui.mode = (button.dataset.mode ?? 'table') as 'table' | 'cards';
-    applyMode();
+    ui.mode = (button.dataset.mode ?? 'table') as 'table' | 'aggregate' | 'cards';
+    ui.page = 1;
+    renderAll();
+  });
+  // 搜索框
+  const search = el<HTMLInputElement>('#stockSearch');
+  let searchTimer: number | null = null;
+  search.addEventListener('input', () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => { ui.q = search.value; ui.page = 1; renderAll(); }, 200);
+  });
+  // 分类 chip
+  el('#catChips').addEventListener('click', event => {
+    const t = (event.target as HTMLElement).closest<HTMLElement>('[data-cat]');
+    if (!t) return;
+    ui.cat = (t.dataset.cat ?? 'all') as Category | 'all';
+    ui.page = 1; renderAll();
+  });
+  // 品牌 chip
+  el('#brandChips').addEventListener('click', event => {
+    const t = (event.target as HTMLElement).closest<HTMLElement>('[data-brand]');
+    if (!t) return;
+    ui.brand = t.dataset.brand ?? 'all';
+    ui.page = 1; renderAll();
+  });
+  // 仓库 chip
+  el('#whChips').addEventListener('click', event => {
+    const t = (event.target as HTMLElement).closest<HTMLElement>('[data-wh]');
+    if (!t) return;
+    ui.wh = t.dataset.wh ?? 'all';
+    ui.page = 1; renderAll();
+  });
+  // 分页
+  el('#pagination').addEventListener('click', event => {
+    const t = (event.target as HTMLElement).closest<HTMLElement>('[data-pg]');
+    if (!t) return;
+    const n = Number(t.dataset.pg);
+    if (!Number.isFinite(n) || n < 1) return;
+    ui.page = n; renderAll();
   });
   el('#compareBtn').addEventListener('click', () => {
     const model = vm();

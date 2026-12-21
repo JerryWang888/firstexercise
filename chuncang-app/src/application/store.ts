@@ -52,6 +52,28 @@ export interface AppState {
 
 const STORAGE_KEY = 'chuncang.state.v2';
 
+function computeDemandBottles(
+  products: readonly Product[],
+  entries: readonly LedgerEntry[],
+  now: number
+): Record<string, number> {
+  const DAY = 86_400_000;
+  const WINDOW = 30 * DAY;
+  const cutoff = now - WINDOW;
+  const outBySpirit = new Map<string, number>();
+  for (const e of entries) {
+    if (e.kind !== 'out' || e.occurredAt < cutoff) continue;
+    outBySpirit.set(e.spiritId, (outBySpirit.get(e.spiritId) ?? 0) + Math.abs(e.bottlesDelta));
+  }
+  const res: Record<string, number> = {};
+  for (const p of products) {
+    const total = outBySpirit.get(p.id) ?? 0;
+    const demand = Math.ceil(total * 14 / 30) + p.safetyStockBottles;
+    if (demand > 0) res[p.id] = demand;
+  }
+  return res;
+}
+
 function seed(now: number): AppState {
   const products = demoProducts;
   const entries = buildSeedLedger(products, now);
@@ -59,7 +81,7 @@ function seed(now: number): AppState {
   const salesOrders = demoSalesOrders(products, customers, entries, now);
   const giftCards = demoGiftCards(products, entries, now);
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     products,
     entries,
     customers,
@@ -72,7 +94,7 @@ function seed(now: number): AppState {
     settings: { lang: 'zh', watch: ['sp1', 'sp2'] },
     acknowledged: {},
     p0Seen: {},
-    demandBottles: { sp4: 12 },
+    demandBottles: computeDemandBottles(products, entries, now),
     seq: 0
   };
 }
@@ -81,7 +103,7 @@ function isValidState(value: unknown): value is AppState {
   if (!value || typeof value !== 'object') return false;
   const state = value as Partial<AppState>;
   return (
-    state.schemaVersion === 5 &&
+    state.schemaVersion === 6 &&
     Array.isArray(state.products) &&
     Array.isArray(state.entries) &&
     Array.isArray(state.customers) &&

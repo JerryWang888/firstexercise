@@ -369,9 +369,13 @@ export function tableRowHtml(vm: ViewModel, product: Product, selected: boolean)
     .map(id => warehouseName(vm, id))
     .join(' · ');
   const checked = vm.compare.includes(product.id) ? 'checked' : '';
+  const catZh: Record<string, string> = { baijiu: '白酒', wine: '红酒', whisky: '洋酒', beer: '啤酒' };
+  const brand = brandOf(product, vm.lang);
   return `<tr data-sp="${product.id}" class="${selected ? 'sel' : ''}">
     <td><input type="checkbox" class="chk" data-cmp="${product.id}" ${checked}></td>
-    <td><div class="t-name">${esc(nameOf(product, vm.lang))}</div><div class="t-sub">${esc(product.spec ?? '')} · ${esc(brandOf(product, vm.lang))}</div></td>
+    <td style="font-size:11px;color:var(--muted)">${catZh[product.category] ?? product.category}</td>
+    <td><div class="t-name">${esc(nameOf(product, vm.lang))}</div><div class="t-sub" style="font-size:10px;color:var(--muted)">${esc(product.spec ?? '')}</div></td>
+    <td style="font-size:11px">${esc(brand)}</td>
     <td style="font-size:11px;color:var(--muted)">${warehouses || warehouseName(vm, 'warehouse')}</td>
     <td class="r">${qtyText(vm, stock.totalBottles, product)}</td>
     <td class="r">${money(stock.averageCostFen)}</td>
