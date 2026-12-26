@@ -50,6 +50,43 @@ test('首屏初始化、经营指标与三端布局', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('手机记一笔位于单行导航上方且不遮挡菜单', async ({ page }) => {
+  await open(page);
+
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.evaluate(() => {
+      const bar = document.querySelector('.tabbar')!.getBoundingClientRect();
+      const fab = document.querySelector('#fabRecord')!.getBoundingClientRect();
+      const tabs = [...document.querySelectorAll<HTMLElement>('.tabbar .tab')].map(node => {
+        const rect = node.getBoundingClientRect();
+        return {
+          name: node.textContent!.trim(),
+          top: rect.top,
+          overlaps: !(rect.right <= fab.left || rect.left >= fab.right || rect.bottom <= fab.top || rect.top >= fab.bottom)
+        };
+      });
+      return {
+        barHeight: bar.height,
+        gap: bar.top - fab.bottom,
+        overlaps: tabs.filter(tab => tab.overlaps).map(tab => tab.name),
+        rowTops: [...new Set(tabs.map(tab => Math.round(tab.top)))]
+      };
+    });
+    expect(layout.barHeight, `${width}px 导航应保持单行`).toBeLessThan(60);
+    expect(layout.rowTops, `${width}px 导航应只有一行`).toHaveLength(1);
+    expect(layout.gap, `${width}px 按钮应在导航上方`).toBeGreaterThanOrEqual(12);
+    expect(layout.overlaps, `${width}px 按钮不得遮挡菜单`).toEqual([]);
+  }
+
+  await page.locator('.tab[data-view="report"]').click();
+  await expect(page.locator('#view-report')).toBeVisible();
+  await page.locator('.tab[data-view="ledgers"]').click();
+  await expect(page.locator('#view-ledgers')).toBeVisible();
+  await page.locator('#fabRecord').click();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+});
+
 test('库存搜索会筛选真实商品', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);

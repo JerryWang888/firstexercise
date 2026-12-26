@@ -220,7 +220,7 @@ td.r{text-align:right;font-variant-numeric:tabular-nums}
 .mode button.on{background:rgba(201,162,84,.16);color:var(--gold)}
 
 /* ---------- 预警页 ---------- */
-.view{padding-bottom:96px}
+.view{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 .page-head{padding:18px 16px 4px;display:flex;align-items:baseline;gap:10px}
 .page-head h1{font-family:var(--serif);font-size:20px;letter-spacing:.12em;font-weight:600}
 .page-head span{font-size:10.5px;color:var(--dim)}
@@ -296,12 +296,12 @@ td.r{text-align:right;font-variant-numeric:tabular-nums}
 .compare-row span:last-child{font-family:var(--serif);font-size:12px}
 
 /* ---------- 底部导航 / FAB ---------- */
-.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:60;display:grid;grid-template-columns:repeat(3,1fr);background:var(--tabbar);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:60;display:flex;background:var(--tabbar);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;color:var(--dim);font-size:9.5px;letter-spacing:.1em;position:relative}
 .tab.on{color:var(--gold)}
 .tab svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6}
 .tab .bdg{position:absolute;top:5px;right:calc(50% - 20px);min-width:14px;height:14px;border-radius:7px;background:var(--up);color:#fff;font-size:8.5px;display:grid;place-items:center;padding:0 3px;letter-spacing:0}
-.fab{position:fixed;right:18px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:61;display:flex;align-items:center;gap:7px;padding:13px 19px;border-radius:999px;background:linear-gradient(160deg,var(--gold2),#b0863a);color:var(--on-gold);font-weight:700;font-size:13px;letter-spacing:.05em;box-shadow:0 14px 30px -10px rgba(201,162,84,.55),0 0 0 1px rgba(255,235,180,.18) inset;transition:opacity .2s ease,transform .2s ease}
+.fab{position:fixed;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:61;display:flex;align-items:center;gap:7px;padding:13px 19px;border-radius:999px;background:linear-gradient(160deg,var(--gold2),#b0863a);color:var(--on-gold);font-weight:700;font-size:13px;letter-spacing:.05em;box-shadow:0 14px 30px -10px rgba(201,162,84,.55),0 0 0 1px rgba(255,235,180,.18) inset;transition:opacity .2s ease,transform .2s ease}
 .fab svg{width:16px;height:16px;stroke:var(--on-gold);fill:none;stroke-width:2.2}
 
 /* ---------- 遮罩 / 弹窗 / 抽屉 ---------- */
