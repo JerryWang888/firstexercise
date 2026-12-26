@@ -61,24 +61,8 @@
     </div>
   </header>
 
-  <!-- 新用户入口 -->
-  <div class="entry-bar" id="entryBar">
-    <button class="entry-btn entry-primary" id="entryImport">
-      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-      <span data-i18n="entryImport">导入现有库存表</span>
-    </button>
-    <button class="entry-btn entry-secondary" id="entryDemo">
-      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-      <span data-i18n="entryDemo">使用演示数据体验</span>
-    </button>
-  </div>
-
   <!-- 今日核心指标 -->
   <div class="kpis" id="kpis"></div>
-  <!-- 实际可售库存 -->
-  <div id="sellableStock"></div>
-  <!-- 今天最该处理的 3 件事 -->
-  <div id="todayTop3"></div>
 
   <!-- 左侧：预警中心 + 政策时间线 -->
   <aside class="side">
@@ -105,6 +89,23 @@
   </aside>
 
   <main class="main">
+    <!-- 新用户入口 -->
+    <div class="entry-bar" id="entryBar">
+      <button class="entry-btn entry-primary" id="entryImport">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        <span data-i18n="entryImport">导入现有库存表</span>
+      </button>
+      <button class="entry-btn entry-secondary" id="entryDemo">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        <span data-i18n="entryDemo">使用演示数据体验</span>
+      </button>
+    </div>
+
+    <!-- 实际可售库存 -->
+    <div id="sellableStock"></div>
+    <!-- 今天最该处理的 3 件事 -->
+    <div id="todayTop3"></div>
+
     <div class="summary" id="summaryBar">
       <span class="dot"></span>
       <span class="txt" id="summaryText"></span>
@@ -127,6 +128,7 @@
         </div>
       </div>
       <div class="stock-filters">
+        <div class="chip-row" id="stockFilters"></div>
         <div class="chip-row" id="catChips"></div>
         <div class="chip-row" id="brandChips"></div>
         <div class="chip-row" id="whChips"></div>

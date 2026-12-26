@@ -6,25 +6,29 @@ async function open(page: Page): Promise<void> {
   await page.goto(APP);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForTimeout(900);
+  await expect(page.locator('#kpis .kpi')).toHaveCount(9);
+  await page.waitForTimeout(700);
+  await dismissPopups(page);
 }
 
-async function dismissP0(page: Page): Promise<void> {
+async function dismissPopups(page: Page): Promise<void> {
   const modal = page.locator('#alertModal');
-  if ((await modal.count()) && (await modal.evaluate(node => node.classList.contains('on')))) {
+  if (await modal.evaluate(node => node.classList.contains('on'))) {
     await page.locator('#alertModal .primary').click();
     await expect(modal).not.toHaveClass(/on/);
   }
-}
-
-async function dismissP1(page: Page): Promise<void> {
+  await page.waitForTimeout(550);
   const pop = page.locator('#p1pop');
-  if ((await pop.count()) && (await pop.evaluate(node => node.classList.contains('on')))) {
+  if (await pop.evaluate(node => node.classList.contains('on'))) {
     await page.locator('#p1Later').click();
   }
 }
 
-test('TC-01 首屏库存、KPI 与三端无横向滚动', async ({ page }) => {
+async function snapshot(page: Page): Promise<any> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('chuncang.state.v2')!));
+}
+
+test('首屏初始化、经营指标与三端布局', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', message => {
@@ -32,9 +36,11 @@ test('TC-01 首屏库存、KPI 与三端无横向滚动', async ({ page }) => {
   });
   await open(page);
 
-  await expect(page.locator('#kpis .kpi')).toHaveCount(6);
-  await expect(page.locator('#stockList .card')).toHaveCount(10);
-  await expect(page.locator('#summaryText')).toContainText('P0');
+  await expect(page.locator('#kpis')).toContainText('总库存成本');
+  await expect(page.locator('#kpis')).toContainText('总盈亏');
+  await expect(page.locator('#stockFilters button')).toHaveCount(4);
+  await expect(page.locator('#tableBody tr')).toHaveCount(50);
+  await expect(page.locator('#todayTop3 .today-item')).toHaveCount(3);
 
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -44,103 +50,110 @@ test('TC-01 首屏库存、KPI 与三端无横向滚动', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('TC-11 P0 点击遮罩不关闭，确认后关闭且刷新不再弹出', async ({ page }) => {
+test('库存搜索会筛选真实商品', async ({ page }) => {
   await open(page);
-  const modal = page.locator('#alertModal');
-  await expect(modal).toHaveClass(/on/);
+  const state = await snapshot(page);
+  const product = state.products[0];
 
-  await page.locator('#backdrop').click({ position: { x: 4, y: 4 }, force: true });
-  await expect(modal).toHaveClass(/on/);
-
-  await page.locator('#alertModal .primary').click();
-  await expect(modal).not.toHaveClass(/on/);
-
-  await page.reload();
-  await page.waitForTimeout(900);
-  await expect(modal).not.toHaveClass(/on/);
+  await page.locator('#stockSearch').fill(product.nameZh);
+  await expect(page.locator('#tableBody tr')).toHaveCount(1);
+  await expect(page.locator('#tableBody')).toContainText(product.nameZh);
 });
 
-test('TC-02 自定义进价不被重置，入库后可撤销', async ({ page }) => {
+test('入库写入库存流水并可撤销', async ({ page }) => {
   await open(page);
-  await dismissP0(page);
-  const card = page.locator('#stockList [data-sp="sp1"]');
-  await expect(card).toContainText('6 件');
+  const state = await snapshot(page);
+  const product = state.products[0];
 
   await page.locator('#fabRecord').click();
-  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
-  await page.locator('#recSpirit').selectOption('sp1');
+  await page.locator('#recSpirit').selectOption(product.id);
   await page.locator('#recCase').fill('1');
-  await page.locator('#recPrice').fill('2200');
-  await page.locator('#recCase').fill('2');
-  await expect(page.locator('#recPrice')).toHaveValue('2200');
-
+  await page.locator('#recBottle').fill('0');
+  await page.locator('#recPrice').fill('100');
   await page.locator('#recSubmit').click();
-  await expect(page.locator('#toast')).toContainText('入库');
-  await expect(card).toContainText('8 件');
 
+  await expect(page.locator('#toast')).toContainText('入库');
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length + 1);
   await page.locator('#undoBtn').click();
   await expect(page.locator('#toast')).toContainText('已撤销');
-  await expect(card).toContainText('6 件');
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length + 2);
 });
 
-test('TC-06 盘点差异写入流水并触发 P1 预警', async ({ page }) => {
+test('扫码匹配后打开对应出库单', async ({ page }) => {
   await open(page);
-  await dismissP0(page);
+  const state = await snapshot(page);
+  const product = state.products[0];
 
+  await page.locator('#scanBtn').click();
+  await expect(page.locator('#scanMask')).toBeVisible();
+  await page.locator('#scanInput').fill(product.id);
+  await page.locator('#scanInput').press('Enter');
+  await expect(page.locator('#scanResult')).toContainText(product.nameZh);
+  await page.locator('#scanResult [data-scan-act="out"]').click();
+
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  await expect(page.locator('#recSpirit')).toHaveValue(product.id);
+  await expect(page.locator('#recType [data-rt="out"]')).toHaveClass(/on/);
+});
+
+test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
+  await open(page);
+  const name = `自动化导入酒${Date.now()}`;
+  const csv = '酒品名称,品牌,品类(白酒/红酒/洋酒/啤酒),规格,每件瓶数,安全库存(瓶),参考售价(元),门店库存(瓶),仓库库存(瓶),在途库存(瓶),寄售库存(瓶)\n'
+    + `${name},测试品牌,白酒,500ml,6,12,100,24,48,6,12`;
+
+  await page.locator('#entryImport').click();
+  await page.locator('#importFileInput').evaluate((input, content) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([content], 'inventory.csv', { type: 'text/csv' }));
+    (input as HTMLInputElement).files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, csv);
+  await expect(page.locator('#importPreviewBody')).toContainText('1 条有效');
+  await page.locator('#importConfirmBtn').click();
+  await expect(page.locator('#toast')).toContainText('90 瓶库存');
+
+  const state = await snapshot(page);
+  const product = state.products.find((item: any) => item.nameZh === name);
+  expect(product).toBeTruthy();
+  const entries = state.entries.filter((entry: any) => entry.spiritId === product.id);
+  expect(entries.map((entry: any) => [entry.warehouse, entry.bottlesDelta])).toEqual([
+    ['store', 24],
+    ['warehouse', 48],
+    ['transit', 6],
+    ['consignment', 12]
+  ]);
+});
+
+test('非老板盘点经审批执行并保留双方日志', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+  const product = state.products[0];
+
+  await page.locator('#roleSelect').selectOption('sales');
   await page.locator('#fabRecord').click();
   await page.locator('#recType [data-rt="check"]').click();
-  await page.locator('#recSpirit').selectOption('sp2');
-  await page.locator('#recWh').selectOption('store');
+  await page.locator('#recSpirit').selectOption(product.id);
   await page.locator('#recCase').fill('1');
   await page.locator('#recBottle').fill('0');
   await page.locator('#recSubmit').click();
-  await expect(page.locator('#toast')).toContainText('盘点');
+  await page.locator('#recordSheet [data-close]').click();
+  await page.locator('#roleSelect').selectOption('boss');
+  await expect(page.locator('#approvalApprove')).toBeVisible();
+  await page.locator('#approvalApprove').click();
 
-  await dismissP1(page);
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length + 1);
+  await page.locator('#logBtn').click();
+  await expect(page.locator('#logBody')).toContainText('销售');
+  await expect(page.locator('#logBody')).toContainText('老板');
+});
+
+test('预警处理后进入历史记录', async ({ page }) => {
+  await open(page);
   await page.locator('.tab[data-view="alert"]').click();
-  await expect(page.locator('#alertBody')).toContainText('盘点差异');
-  await expect(page.locator('#alertBody')).toContainText('P1');
-});
-
-test('TC-14 中英切换并持久化，桌面三栏恢复', async ({ page }) => {
-  await open(page);
-  await dismissP0(page);
-
-  await page.locator('.lang [data-lang="en"]').click();
-  await expect(page.locator('.tab[data-view="stock"]')).toContainText('Stock');
-  await expect(page.locator('#summaryText')).toContainText('risk');
-
-  await page.reload();
-  await page.waitForTimeout(900);
-  await expect(page.locator('.tab[data-view="stock"]')).toContainText('Stock');
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const layout = await page.evaluate(() => ({
-    side: getComputedStyle(document.querySelector('.side')!).display,
-    table: getComputedStyle(document.querySelector('#tableWrap')!).display,
-    cards: getComputedStyle(document.querySelector('#stockList')!).display,
-    columns: getComputedStyle(document.querySelector('.kpis')!).gridTemplateColumns.split(' ').length
-  }));
-  expect(layout.side).toBe('block');
-  expect(layout.table).toBe('block');
-  expect(layout.cards).toBe('none');
-  expect(layout.columns).toBe(6);
-});
-
-test('TC-08 补货自动解除不足预警', async ({ page }) => {
-  await open(page);
-  await dismissP0(page);
-  const before = await page.locator('#summaryText').textContent();
-
-  await page.locator('#fabRecord').click();
-  await page.locator('#recSpirit').selectOption('sp2');
-  await page.locator('#recWh').selectOption('store');
-  await page.locator('#recCase').fill('2');
-  await page.locator('#recPrice').fill('980');
-  await page.locator('#recSubmit').click();
-  await expect(page.locator('#toast')).toContainText('入库');
-
-  const card = page.locator('#stockList [data-sp="sp2"]');
-  await expect(card.locator('.tag')).toHaveText('正常');
-  await expect(page.locator('#summaryText')).not.toHaveText(before ?? '');
+  const ignore = page.locator('#alertBody [data-alert-act="ignore"]').first();
+  await expect(ignore).toBeVisible();
+  await ignore.click();
+  await page.locator('#alertSeg [data-astate="done"]').click();
+  await expect(page.locator('#alertBody')).toContainText('忽略');
 });

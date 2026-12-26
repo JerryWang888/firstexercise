@@ -24,7 +24,8 @@ export interface RecordInput {
   note?: string;
 }
 
-export interface ReceiveInput extends RecordInput {
+export interface ReceiveInput extends Omit<RecordInput, 'warehouse'> {
+  warehouse: WarehouseId;
   unitCostFen: number;
 }
 

@@ -697,9 +697,9 @@ function syncRecord(forcePrice: boolean): void {
   }
 }
 
-function openRecord(spiritId?: string): void {
+function openRecord(type: RecType = 'in', spiritId?: string): void {
   const model = vm();
-  ui.recordType = 'in';
+  ui.recordType = type;
   fillRecord(model);
   if (spiritId && model.products.some(product => product.id === spiritId)) {
     select('#recSpirit').value = spiritId;
@@ -737,8 +737,9 @@ function submitRecord(): void {
   const criticalTypes = ['check', 'damage', 'supplier-return'];
   if (criticalTypes.includes(ui.recordType) && currentRole !== 'boss') {
     const actionName = ui.recordType === 'check' ? '盘点调整' : ui.recordType === 'damage' ? '破损出库' : '供应商退货';
+    const requester = currentRole;
     requireApproval(actionName, nameOf(product, model.lang), () => {
-      doSubmitRecord();
+      doSubmitRecord(requester);
     });
     return;
   }
@@ -746,7 +747,7 @@ function submitRecord(): void {
   doSubmitRecord();
 }
 
-function doSubmitRecord(): void {
+function doSubmitRecord(operatorRole: Role = currentRole): void {
   const model = vm();
   const product = recordProduct(model);
   if (!product) return;
@@ -820,7 +821,7 @@ function doSubmitRecord(): void {
     in: '入库', out: '出库', move: '调拨', check: '盘点', return: '销售退货',
     exchange: '换货', damage: '破损', 'supplier-return': '供应商退货', internal: '内部领用'
   };
-  addLog(actionNames[ui.recordType] ?? ui.recordType, nameOf(product, model.lang), undefined, `${quantity}瓶`);
+  addLog(actionNames[ui.recordType] ?? ui.recordType, nameOf(product, model.lang), undefined, `${quantity}瓶`, operatorRole);
 
   const entries = result.value;
   closeAll();
@@ -1072,13 +1073,13 @@ function getLogs(): LogEntry[] {
   } catch { return []; }
 }
 
-function addLog(action: string, target: string, before?: string, after?: string): void {
+function addLog(action: string, target: string, before?: string, after?: string, role: Role = currentRole): void {
   const logs = getLogs();
   logs.unshift({
     id: `log_${Date.now()}`,
     time: Date.now(),
-    user: currentRole === 'boss' ? '老板' : currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务',
-    role: currentRole,
+    user: role === 'boss' ? '老板' : role === 'sales' ? '销售' : role === 'warehouse' ? '仓管' : '财务',
+    role,
     action,
     target,
     before,
@@ -1134,9 +1135,6 @@ function bind(): void {
   });
 
   // ===== 角色权限系统 =====
-  type Role = 'boss' | 'sales' | 'warehouse' | 'finance';
-  let currentRole: Role = (localStorage.getItem('chuncang-role') as Role) || 'boss';
-
   function applyRole(role: Role): void {
     currentRole = role;
     localStorage.setItem('chuncang-role', role);
@@ -1718,19 +1716,35 @@ function bind(): void {
       showToast(model.lang === 'zh' ? '没有可导入的数据' : 'No valid data to import');
       return;
     }
-    // 逐条导入
-    let imported = 0;
+    const products = okRows.flatMap(row => row.product ? [row.product] : []);
+    store.importProducts(products);
+    const entries: LedgerEntry[] = [];
+    const now = Date.now();
     for (const row of okRows) {
       if (!row.product) continue;
-      try {
-        // 通过 store 的 importProducts 方法导入
-        store.importProducts([row.product]);
-        imported++;
-      } catch (e) {
-        console.error('Import error:', e);
+      const quantities = [
+        ['store', 7],
+        ['warehouse', 8],
+        ['transit', 9],
+        ['consignment', 10]
+      ] as const;
+      for (const [warehouse, column] of quantities) {
+        const bottles = Number(row.row[column] ?? 0);
+        if (!Number.isInteger(bottles) || bottles <= 0) continue;
+        const result = receiveStock(store.inventory(), row.product, {
+          warehouse,
+          cases: 0,
+          bottles,
+          unitCostFen: row.product.referencePriceFen,
+          note: model.lang === 'zh' ? '批量导入期初库存' : 'Imported opening stock'
+        }, { now, nextId: () => store.nextId() });
+        if (result.ok) entries.push(...result.value);
       }
     }
-    showToast(model.lang === 'zh' ? `已导入 ${imported} 款酒品` : `Imported ${imported} products`);
+    if (entries.length > 0) store.commit(entries);
+    const importedBottles = entries.reduce((sum, entry) => sum + entry.bottlesDelta, 0);
+    addLog(model.lang === 'zh' ? '批量导入库存' : 'Import inventory', `${products.length} 款酒品`, undefined, `${importedBottles} 瓶`);
+    showToast(model.lang === 'zh' ? `已导入 ${products.length} 款酒品、${importedBottles} 瓶库存` : `Imported ${products.length} products and ${importedBottles} bottles`);
     closeImportDialog();
     renderAll();
   });
@@ -1852,13 +1866,10 @@ function bind(): void {
     const act = btn.dataset.scanAct;
     const spId = btn.dataset.sp;
     if (!spId) return;
+    stopScan();
     el('#scanMask').hidden = true;
     // 打开记一笔弹窗并预填
-    openRecord(act === 'in' ? 'in' : act === 'out' ? 'out' : 'move');
-    setTimeout(() => {
-      const select = document.getElementById('recSpirit') as HTMLSelectElement;
-      if (select) select.value = spId;
-    }, 100);
+    openRecord(act === 'in' ? 'in' : act === 'out' ? 'out' : 'move', spId);
   });
 
   // ===== 拍照识别 =====
@@ -1900,6 +1911,26 @@ function bind(): void {
   el('#photoClose').addEventListener('click', () => {
     stopPhoto();
     el('#photoMask').hidden = true;
+  });
+  el('#photoTakeBtn').addEventListener('click', () => {
+    stopPhoto();
+    input('#photoInput').click();
+  });
+  input('#photoInput').addEventListener('change', () => {
+    const file = input('#photoInput').files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const container = el('#photoResult');
+      container.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = String(reader.result);
+      img.alt = vm().lang === 'zh' ? '进货单照片' : 'Purchase receipt';
+      img.style.cssText = 'width:100%;max-height:200px;object-fit:contain;border-radius:4px;margin-bottom:10px;';
+      container.appendChild(img);
+      showPhotoManualInput();
+    };
+    reader.readAsDataURL(file);
   });
 
   function capturePhoto(video: HTMLVideoElement): void {
@@ -1943,13 +1974,10 @@ function bind(): void {
         showToast(model.lang === 'zh' ? `已匹配: ${nameOf(product, model.lang)}` : `Matched: ${nameOf(product, model.lang)}`);
         // 打开记一笔弹窗
         el('#photoMask').hidden = true;
-        openRecord('in');
-        setTimeout(() => {
-          const select = document.getElementById('recSpirit') as HTMLSelectElement;
-          if (select) select.value = product.id;
-          const qtyInput = document.getElementById('recQty') as HTMLInputElement;
-          if (qtyInput) qtyInput.value = String(qty);
-        }, 100);
+        openRecord('in', product.id);
+        input('#recCase').value = '0';
+        input('#recBottle').value = String(qty);
+        syncRecord(false);
       } else {
         showToast(model.lang === 'zh' ? '未找到匹配商品' : 'No match found');
       }
