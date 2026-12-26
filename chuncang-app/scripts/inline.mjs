@@ -27,11 +27,15 @@ const readAsset = async (name) => {
 };
 
 const css = await readAsset(cssFile);
-const js = (await readAsset(jsFile)).replaceAll('</script', '<\\/script');
+// 转义 JS 里的 </script> 和 <!-- 防止 HTML 解析错误
+const js = (await readAsset(jsFile))
+  .replaceAll('</script', '<\\/script')
+  .replaceAll('<!--', '<\\!--');
 
 html = html.replace(/<link[^>]*rel="stylesheet"[^>]*>/g, `<style>\n${css}\n</style>`);
 html = html.replace(/<link[^>]*rel="modulepreload"[^>]*>/g, '');
-html = html.replace(/<script[^>]*src="[^"]*\.js"[^>]*><\/script>/g, `<script type="module">\n${js}\n</script>`);
+// 使用函数替换避免 $ 符号被正则解析
+html = html.replace(/<script[^>]*src="[^"]*\.js"[^>]*><\/script>/g, () => `<script type="module">\n${js}\n</script>`);
 
 if (html.includes('src="./assets/') || html.includes('href="./assets/')) {
   throw new Error('仍有外部资源未内联');
