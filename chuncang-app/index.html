@@ -550,7 +550,10 @@
       <button data-rt="internal" data-i18n="rInternal">内部领用</button>
     </div>
     <div class="fld">
-      <label data-i18n="fSpirit">酒品</label>
+      <div class="record-product-head">
+        <label data-i18n="fSpirit">酒品</label>
+        <button type="button" class="btn-ghost sm" id="newProductBtn" data-i18n="newProduct">＋ 新建商品</button>
+      </div>
       <select id="recSpirit"></select>
     </div>
     <div id="recWhWrap" class="qty-row">
@@ -584,6 +587,53 @@
     <div class="sum-line" id="recSum"></div>
     <button class="btn-gold" id="recSubmit" style="padding:13px;font-size:14px" data-i18n="confirmIn">确认入库</button>
     <div class="hint" data-i18n="recordHint">提交后 60 秒内可撤销；超时更正将生成红冲流水，原始记录保留。</div>
+  </div>
+</div>
+
+<!-- 记一笔：新建商品 -->
+<div class="modal-mask" id="productMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+    <div class="modal-head">
+      <div style="font-weight:600" id="productModalTitle" data-i18n="newProductTitle">新建商品</div>
+      <button type="button" class="btn-ghost sm" id="productClose" data-i18n="close">关闭</button>
+    </div>
+    <form id="productForm" novalidate>
+      <div class="modal-body">
+        <div class="product-form-grid">
+          <label class="field-b product-field-wide"><span data-i18n="productName">商品名称 *</span>
+            <input id="productName" type="text" required maxlength="80" autocomplete="off">
+          </label>
+          <label class="field-b"><span data-i18n="productBrand">品牌</span>
+            <input id="productBrand" type="text" maxlength="60" autocomplete="off">
+          </label>
+          <label class="field-b"><span data-i18n="productCategory">品类</span>
+            <select id="productCategory">
+              <option value="baijiu" data-i18n="catBaijiu">白酒</option>
+              <option value="wine" data-i18n="catWine">葡萄酒</option>
+              <option value="whisky" data-i18n="catWhisky">洋酒</option>
+              <option value="beer" data-i18n="catBeer">啤酒</option>
+            </select>
+          </label>
+          <label class="field-b product-field-wide"><span data-i18n="productSpec">规格</span>
+            <input id="productSpec" type="text" maxlength="60" placeholder="500ml" autocomplete="off">
+          </label>
+          <label class="field-b"><span data-i18n="productBpc">每件瓶数 *</span>
+            <input id="productBpc" type="number" required min="1" step="1" value="6">
+          </label>
+          <label class="field-b"><span data-i18n="productRefPrice">参考售价（元/瓶）*</span>
+            <input id="productRefPrice" type="number" required min="0" step="0.01" placeholder="0.00">
+          </label>
+          <label class="field-b"><span data-i18n="productSafety">安全库存（瓶）*</span>
+            <input id="productSafety" type="number" required min="0" step="1" value="0">
+          </label>
+        </div>
+        <div class="dim" style="font-size:11px" data-i18n="newProductHint">保存后会自动选中此商品，再继续填写本次入库或出库。</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" id="productCancel" data-i18n="cancel">取消</button>
+        <button type="submit" class="btn-primary" id="productSave" data-i18n="saveAndSelect">保存并选用</button>
+      </div>
+    </form>
   </div>
 </div>
 

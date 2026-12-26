@@ -697,6 +697,84 @@ function syncRecord(forcePrice: boolean): void {
   }
 }
 
+function openProductForm(): void {
+  el<HTMLFormElement>('#productForm').reset();
+  select('#productCategory').value = 'baijiu';
+  input('#productBpc').value = '6';
+  input('#productSafety').value = '0';
+  el('#productMask').hidden = false;
+  window.setTimeout(() => input('#productName').focus(), 0);
+}
+
+function closeProductForm(): void {
+  el('#productMask').hidden = true;
+}
+
+function saveRecordProduct(event: SubmitEvent): void {
+  event.preventDefault();
+  const model = vm();
+  const name = input('#productName').value.trim();
+  if (!name) {
+    showToast(t(model, 'productNameRequired'));
+    input('#productName').focus();
+    return;
+  }
+
+  const bpcRaw = input('#productBpc').value.trim();
+  const bottlesPerCase = Number(bpcRaw);
+  if (!/^\d+$/.test(bpcRaw) || !Number.isSafeInteger(bottlesPerCase) || bottlesPerCase < 1) {
+    showToast(t(model, 'productInvalidBpc'));
+    input('#productBpc').focus();
+    return;
+  }
+
+  const referencePriceFen = yuanToFen(input('#productRefPrice').value);
+  if (referencePriceFen === null) {
+    showToast(t(model, 'errorInvalidPrice'));
+    input('#productRefPrice').focus();
+    return;
+  }
+
+  const safetyRaw = input('#productSafety').value.trim();
+  const safetyStockBottles = Number(safetyRaw);
+  if (!/^\d+$/.test(safetyRaw) || !Number.isSafeInteger(safetyStockBottles)) {
+    showToast(t(model, 'productInvalidSafety'));
+    input('#productSafety').focus();
+    return;
+  }
+
+  const brand = input('#productBrand').value.trim();
+  const spec = input('#productSpec').value.trim();
+  const normalizedName = name.toLowerCase();
+  const normalizedSpec = spec.toLowerCase();
+  const duplicate = model.products.some(product =>
+    (product.nameZh.trim().toLowerCase() === normalizedName || product.nameEn.trim().toLowerCase() === normalizedName)
+    && (product.spec ?? '').trim().toLowerCase() === normalizedSpec
+  );
+  if (duplicate) {
+    showToast(t(model, 'productDuplicate'));
+    input('#productName').focus();
+    return;
+  }
+
+  const product = store.addProduct({
+    nameZh: name,
+    nameEn: name,
+    category: select('#productCategory').value as Category,
+    bottlesPerCase,
+    referencePriceFen,
+    safetyStockBottles,
+    ...(brand ? { brandZh: brand, brandEn: brand } : {}),
+    ...(spec ? { spec } : {})
+  });
+  closeProductForm();
+  select('#recSpirit').value = product.id;
+  ui.priceContext = '';
+  syncRecord(true);
+  addLog('新建商品', name, undefined, `${bottlesPerCase}瓶/件`);
+  showToast(`${t(model, 'productCreated')} · ${nameOf(product, model.lang)}`);
+}
+
 function openRecord(type: RecType = 'in', spiritId?: string): void {
   const model = vm();
   ui.recordType = type;
@@ -919,6 +997,7 @@ function openSheet(id: string): void {
 }
 
 function closeAll(): void {
+  el('#productMask').hidden = true;
   el('#backdrop').classList.remove('on');
   document.querySelectorAll<HTMLElement>('.sheet').forEach(sheet => sheet.classList.remove('on'));
   el('#p1pop').classList.remove('on');
@@ -1520,6 +1599,13 @@ function bind(): void {
     input(`#${id}`).addEventListener('change', () => syncRecord(false));
   });
   el('#recSubmit').addEventListener('click', submitRecord);
+  el('#newProductBtn').addEventListener('click', openProductForm);
+  el('#productClose').addEventListener('click', closeProductForm);
+  el('#productCancel').addEventListener('click', closeProductForm);
+  el<HTMLFormElement>('#productForm').addEventListener('submit', saveRecordProduct);
+  el('#productMask').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeProductForm();
+  });
 
   el('#sideAlerts').addEventListener('click', () => setView('alert'));
   el('#sideNav').addEventListener('click', event => {
@@ -1545,6 +1631,10 @@ function bind(): void {
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (el('#alertModal').classList.contains('on')) return;
+    if (!el('#productMask').hidden) {
+      closeProductForm();
+      return;
+    }
     closeAll();
   });
 

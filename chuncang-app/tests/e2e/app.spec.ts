@@ -97,6 +97,95 @@ test('库存搜索会筛选真实商品', async ({ page }) => {
   await expect(page.locator('#tableBody')).toContainText(product.nameZh);
 });
 
+test('入库单新建商品后自动选中、提交真实流水并刷新保留', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const name = `自动化入库新品${Date.now()}`;
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#newProductBtn').click();
+  await expect(page.locator('#productMask')).toBeVisible();
+  await page.locator('#productName').fill(name);
+  await page.locator('#productBrand').fill('自动化品牌');
+  await page.locator('#productCategory').selectOption('wine');
+  await page.locator('#productSpec').fill('750ml');
+  await page.locator('#productBpc').fill('12');
+  await page.locator('#productRefPrice').fill('268');
+  await page.locator('#productSafety').fill('24');
+  await page.locator('#productSave').click();
+
+  await expect(page.locator('#productMask')).toBeHidden();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  let state = await snapshot(page);
+  const product = state.products.find((item: any) => item.nameZh === name);
+  expect(product).toMatchObject({
+    nameEn: name,
+    category: 'wine',
+    bottlesPerCase: 12,
+    referencePriceFen: 26800,
+    safetyStockBottles: 24,
+    brandZh: '自动化品牌',
+    spec: '750ml'
+  });
+  await expect(page.locator('#recSpirit')).toHaveValue(product.id);
+  await expect(page.locator('#recPrice')).toHaveValue('268.00');
+
+  await page.locator('#recCase').fill('2');
+  await page.locator('#recBottle').fill('3');
+  await page.locator('#recPrice').fill('200');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('入库');
+
+  state = await snapshot(page);
+  expect(state.entries).toHaveLength(before.entries.length + 1);
+  const entry = state.entries[state.entries.length - 1];
+  expect(entry).toMatchObject({ spiritId: product.id, kind: 'in', warehouse: 'store', bottlesDelta: 27 });
+
+  await page.reload();
+  await expect(page.locator('#kpis .kpi')).toHaveCount(9);
+  await dismissPopups(page);
+  state = await snapshot(page);
+  expect(state.products.find((item: any) => item.id === product.id)).toEqual(product);
+  expect(state.entries.some((item: any) => item.id === entry.id && item.bottlesDelta === 27)).toBe(true);
+  await page.locator('#fabRecord').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await expect(page.locator('#recSpirit')).toHaveValue(product.id);
+});
+
+test('出库单可新建并自动选中商品，零库存仍禁止出库', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const name = `自动化出库新品${Date.now()}`;
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="out"]').click();
+  await page.locator('#newProductBtn').click();
+  await page.locator('#productName').fill(name);
+  await page.locator('#productCategory').selectOption('baijiu');
+  await page.locator('#productSpec').fill('500ml');
+  await page.locator('#productBpc').fill('6');
+  await page.locator('#productRefPrice').fill('399');
+  await page.locator('#productSafety').fill('12');
+  await page.locator('#productSave').click();
+
+  const state = await snapshot(page);
+  const product = state.products.find((item: any) => item.nameZh === name);
+  expect(product).toBeTruthy();
+  await expect(page.locator('#recSpirit')).toHaveValue(product.id);
+  await expect(page.locator('#recType [data-rt="out"]')).toHaveClass(/on/);
+  await expect(page.locator('#recPrice')).toHaveValue('399.00');
+  expect(state.entries).toHaveLength(before.entries.length);
+
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('库存不足');
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+
+  await page.reload();
+  await expect(page.locator('#kpis .kpi')).toHaveCount(9);
+  expect((await snapshot(page)).products.some((item: any) => item.id === product.id)).toBe(true);
+});
+
 test('入库写入库存流水并可撤销', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);

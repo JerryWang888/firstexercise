@@ -302,6 +302,13 @@ export class Store {
     this.emit();
   }
 
+  addProduct(data: Omit<Product, 'id'>): Product {
+    const product: Product = { ...data, id: `p${this.nextId()}` };
+    this.state.products = [...this.state.products, product];
+    this.emit();
+    return product;
+  }
+
   /** 批量导入商品 */
   importProducts(products: Product[]): void {
     const existing = new Set(this.state.products.map(p => p.id));

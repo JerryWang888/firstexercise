@@ -41,6 +41,24 @@ describe('Store 持久化 STO-I', () => {
     expect(p0[0]?.kind).toBe('out');
   });
 
+  it('新建商品后重新创建 Store 仍保留完整资料', () => {
+    const store = new Store(storage, clock);
+    const product = store.addProduct({
+      nameZh: '测试新品',
+      nameEn: '测试新品',
+      category: 'wine',
+      bottlesPerCase: 12,
+      referencePriceFen: 26_800,
+      safetyStockBottles: 24,
+      brandZh: '测试品牌',
+      brandEn: '测试品牌',
+      spec: '750ml'
+    });
+
+    const reopened = new Store(storage, clock);
+    expect(reopened.snapshot.products.find(item => item.id === product.id)).toEqual(product);
+  });
+
   it('提交入库后重新创建 Store 仍保留库存与流水', () => {
     const store = new Store(storage, clock);
     const product = store.snapshot.products[0]!;

@@ -564,6 +564,15 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
 .modal .field-b{display:block;margin-bottom:12px}
 .modal .field-b span{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
 .modal input[type=number], .modal input[type=text], .modal select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);font-size:14px;box-sizing:border-box}
+.record-product-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
+.record-product-head label{margin-bottom:0}
+#productMask{padding:16px}
+#productMask .modal{width:min(480px,100%);max-height:90vh;display:flex;flex-direction:column}
+#productMask form{display:flex;flex-direction:column;min-height:0}
+#productMask .modal-body{overflow-y:auto}
+.product-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.product-field-wide{grid-column:1/-1}
+@media (max-width:480px){.product-form-grid{grid-template-columns:1fr}.product-field-wide{grid-column:auto}}
 .scan-area{border:2px dashed var(--line);border-radius:8px;padding:32px;text-align:center;background:var(--bg3)}
 .scan-placeholder{display:flex;flex-direction:column;align-items:center}
 .photo-area{border:2px dashed var(--line);border-radius:8px;padding:32px;text-align:center;background:var(--bg3)}
