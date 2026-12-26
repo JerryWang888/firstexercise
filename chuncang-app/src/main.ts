@@ -1,3 +1,7 @@
+// 全局角色状态（提前声明供 submitRecord 使用）
+type Role = 'boss' | 'sales' | 'warehouse' | 'finance';
+var currentRole: Role = (localStorage.getItem('chuncang-role') as Role) || 'boss';
+
 import { Store, browserStorage } from './application/store';
 import { marketSeries } from './data/market';
 import { adjustStock, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
@@ -729,6 +733,30 @@ function submitRecord(): void {
     return;
   }
 
+  // 关键操作需要审批（非老板角色）
+  const criticalTypes = ['check', 'damage', 'supplier-return'];
+  if (criticalTypes.includes(ui.recordType) && currentRole !== 'boss') {
+    const actionName = ui.recordType === 'check' ? '盘点调整' : ui.recordType === 'damage' ? '破损出库' : '供应商退货';
+    requireApproval(actionName, nameOf(product, model.lang), () => {
+      doSubmitRecord();
+    });
+    return;
+  }
+
+  doSubmitRecord();
+}
+
+function doSubmitRecord(): void {
+  const model = vm();
+  const product = recordProduct(model);
+  if (!product) return;
+  const warehouse = select('#recWh').value as SellableWarehouse;
+  const to = select('#recTo').value as SellableWarehouse;
+  const cases = intOf(input('#recCase'));
+  const bottles = intOf(input('#recBottle'));
+  const quantity = recordQuantity(product);
+  const note = input('#recNote').value.trim();
+
   let priceFen = 0;
   if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal'].includes(ui.recordType)) {
     const parsed = yuanToFen(input('#recPrice').value);
@@ -786,6 +814,13 @@ function submitRecord(): void {
     showToast(key ? t(model, key) : result.error.message);
     return;
   }
+
+  // 记录操作日志
+  const actionNames: Record<string, string> = {
+    in: '入库', out: '出库', move: '调拨', check: '盘点', return: '销售退货',
+    exchange: '换货', damage: '破损', 'supplier-return': '供应商退货', internal: '内部领用'
+  };
+  addLog(actionNames[ui.recordType] ?? ui.recordType, nameOf(product, model.lang), undefined, `${quantity}瓶`);
 
   const entries = result.value;
   closeAll();
@@ -1019,6 +1054,56 @@ function setView(view: View): void {
   window.scrollTo({ top: 0 });
 }
 
+/* ---------- 日志和审批（顶层，供 submitRecord 使用） ---------- */
+interface LogEntry {
+  id: string;
+  time: number;
+  user: string;
+  role: Role;
+  action: string;
+  target: string;
+  before?: string;
+  after?: string;
+}
+
+function getLogs(): LogEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem('chuncang-logs') || '[]');
+  } catch { return []; }
+}
+
+function addLog(action: string, target: string, before?: string, after?: string): void {
+  const logs = getLogs();
+  logs.unshift({
+    id: `log_${Date.now()}`,
+    time: Date.now(),
+    user: currentRole === 'boss' ? '老板' : currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务',
+    role: currentRole,
+    action,
+    target,
+    before,
+    after
+  });
+  localStorage.setItem('chuncang-logs', JSON.stringify(logs.slice(0, 200)));
+}
+
+let pendingApproval: { action: string; target: string; callback: () => void } | null = null;
+
+function requireApproval(action: string, target: string, callback: () => void): void {
+  if (currentRole === 'boss') {
+    callback();
+    addLog(action, target);
+    return;
+  }
+  pendingApproval = { action, target, callback };
+  el('#approvalContent').innerHTML = `<div class="approval-content">
+    <div class="field"><label>${vm().lang === 'zh' ? '操作类型' : 'Action'}</label>${esc(action)}</div>
+    <div class="field"><label>${vm().lang === 'zh' ? '操作对象' : 'Target'}</label>${esc(target)}</div>
+    <div class="field"><label>${vm().lang === 'zh' ? '申请人' : 'Applicant'}</label>${currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务'}</div>
+  </div>`;
+  el('#approvalMask').hidden = false;
+}
+
 /* ---------- 事件 ---------- */
 function bind(): void {
   document.querySelectorAll<HTMLElement>('.tab').forEach(tab => {
@@ -1098,27 +1183,6 @@ function bind(): void {
     after?: string;
   }
 
-  function getLogs(): LogEntry[] {
-    try {
-      return JSON.parse(localStorage.getItem('chuncang-logs') || '[]');
-    } catch { return []; }
-  }
-
-  function addLog(action: string, target: string, before?: string, after?: string): void {
-    const logs = getLogs();
-    logs.unshift({
-      id: `log_${Date.now()}`,
-      time: Date.now(),
-      user: currentRole === 'boss' ? '老板' : currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务',
-      role: currentRole,
-      action,
-      target,
-      before,
-      after
-    });
-    localStorage.setItem('chuncang-logs', JSON.stringify(logs.slice(0, 200)));
-  }
-
   el('#logBtn').addEventListener('click', () => {
     const model = vm();
     const logs = getLogs();
@@ -1134,26 +1198,6 @@ function bind(): void {
   el('#logClose').addEventListener('click', () => {
     el('#logPanel').hidden = true;
   });
-
-  // ===== 审批系统 =====
-  let pendingApproval: { action: string; target: string; callback: () => void } | null = null;
-
-  function requireApproval(action: string, target: string, callback: () => void): void {
-    if (currentRole === 'boss') {
-      // 老板直接执行
-      callback();
-      addLog(action, target);
-      return;
-    }
-    // 其他角色需要审批
-    pendingApproval = { action, target, callback };
-    el('#approvalContent').innerHTML = `<div class="approval-content">
-      <div class="field"><label>${vm().lang === 'zh' ? '操作类型' : 'Action'}</label>${esc(action)}</div>
-      <div class="field"><label>${vm().lang === 'zh' ? '操作对象' : 'Target'}</label>${esc(target)}</div>
-      <div class="field"><label>${vm().lang === 'zh' ? '申请人' : 'Applicant'}</label>${currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务'}</div>
-    </div>`;
-    el('#approvalMask').hidden = false;
-  }
 
   el('#approvalApprove').addEventListener('click', () => {
     if (pendingApproval) {
@@ -1706,28 +1750,79 @@ function bind(): void {
 
   // ===== 扫码功能 =====
   let scanMode: 'in' | 'out' | 'transfer' | 'stocktake' = 'in';
+  let scanStream: MediaStream | null = null;
 
-  el('#scanBtn').addEventListener('click', () => {
+  el('#scanBtn').addEventListener('click', async () => {
     el('#scanMask').hidden = false;
     el('#scanResult').innerHTML = '';
     (el('#scanInput') as HTMLInputElement).value = '';
-    (el('#scanInput') as HTMLInputElement).focus();
+    // 尝试调用摄像头
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const video = document.createElement('video');
+      video.srcObject = scanStream;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.style.cssText = 'width:100%;max-height:200px;border-radius:4px;margin-bottom:10px;';
+      const container = el('#scanResult');
+      container.innerHTML = '';
+      container.appendChild(video);
+      const hint = document.createElement('div');
+      hint.style.cssText = 'font-size:12px;color:var(--dim);margin-top:8px;text-align:center;';
+      hint.textContent = vm().lang === 'zh' ? '对准条码自动识别，或手动输入' : 'Point at barcode or type manually';
+      container.appendChild(hint);
+      // 尝试使用 BarcodeDetector
+      if ('BarcodeDetector' in window) {
+        const detector = new (window as any).BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'qr_code'] });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d')!;
+        const detect = async () => {
+          if (video.readyState !== video.HAVE_ENOUGH_DATA) {
+            requestAnimationFrame(detect);
+            return;
+          }
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0);
+          try {
+            const barcodes = await detector.detect(canvas);
+            if (barcodes.length > 0) {
+              const code = barcodes[0].rawValue;
+              (el('#scanInput') as HTMLInputElement).value = code;
+              handleScanResult(code);
+              return;
+            }
+          } catch {}
+          requestAnimationFrame(detect);
+        };
+        detect();
+      }
+    } catch (e) {
+      el('#scanResult').innerHTML = `<div style="font-size:12px;color:var(--dim);text-align:center;padding:20px">${vm().lang === 'zh' ? '摄像头不可用，请手动输入条码' : 'Camera unavailable, type barcode manually'}</div>`;
+      (el('#scanInput') as HTMLInputElement).focus();
+    }
   });
+
+  function stopScan(): void {
+    if (scanStream) {
+      scanStream.getTracks().forEach(t => t.stop());
+      scanStream = null;
+    }
+  }
+
   el('#scanClose').addEventListener('click', () => {
+    stopScan();
     el('#scanMask').hidden = true;
   });
 
-  (el('#scanInput') as HTMLInputElement).addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
-    const barcode = (event.target as HTMLInputElement).value.trim();
-    if (!barcode) return;
+  function handleScanResult(barcode: string): void {
     const model = vm();
-    // 模拟条码匹配：用条码后4位匹配商品ID或名称
+    // 用条码匹配商品ID或名称
     const product = model.products.find(p =>
       p.id.includes(barcode) || p.nameZh.includes(barcode) || p.spec?.includes(barcode)
-    ) ?? model.products[Math.floor(Math.random() * model.products.length)];
+    );
     if (!product) {
-      el('#scanResult').innerHTML = `<div style="color:#e15a4b;font-size:12px">${model.lang === 'zh' ? '未识别到酒品' : 'Product not found'}</div>`;
+      el('#scanResult').innerHTML = `<div style="color:#e15a4b;font-size:12px;padding:10px">${model.lang === 'zh' ? '未识别到酒品: ' + barcode : 'Product not found: ' + barcode}</div>`;
       return;
     }
     const stock = stockOf(model, product.id);
@@ -1741,6 +1836,13 @@ function bind(): void {
         <button class="btn-ghost sm" data-scan-act="transfer" data-sp="${product.id}">${model.lang === 'zh' ? '调拨' : 'Transfer'}</button>
       </div>
     </div>`;
+  }
+
+  (el('#scanInput') as HTMLInputElement).addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const barcode = (event.target as HTMLInputElement).value.trim();
+    if (!barcode) return;
+    handleScanResult(barcode);
     (event.target as HTMLInputElement).value = '';
   });
 
@@ -1760,37 +1862,99 @@ function bind(): void {
   });
 
   // ===== 拍照识别 =====
-  el('#photoBtn').addEventListener('click', () => {
+  let photoStream: MediaStream | null = null;
+
+  el('#photoBtn').addEventListener('click', async () => {
     el('#photoMask').hidden = false;
     el('#photoResult').innerHTML = '';
+    // 尝试调用摄像头
+    try {
+      photoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const video = document.createElement('video');
+      video.srcObject = photoStream;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.style.cssText = 'width:100%;max-height:250px;border-radius:4px;';
+      const container = el('#photoResult');
+      container.innerHTML = '';
+      container.appendChild(video);
+      const captureBtn = document.createElement('button');
+      captureBtn.className = 'btn-primary';
+      captureBtn.style.cssText = 'width:100%;margin-top:10px;';
+      captureBtn.textContent = vm().lang === 'zh' ? '拍照识别' : 'Capture';
+      captureBtn.onclick = () => capturePhoto(video);
+      container.appendChild(captureBtn);
+    } catch (e) {
+      el('#photoResult').innerHTML = `<div style="font-size:12px;color:var(--dim);text-align:center;padding:20px">${vm().lang === 'zh' ? '摄像头不可用，请手动输入' : 'Camera unavailable, input manually'}</div>`;
+      showPhotoManualInput();
+    }
   });
+
+  function stopPhoto(): void {
+    if (photoStream) {
+      photoStream.getTracks().forEach(t => t.stop());
+      photoStream = null;
+    }
+  }
+
   el('#photoClose').addEventListener('click', () => {
+    stopPhoto();
     el('#photoMask').hidden = true;
   });
-  el('#photoTakeBtn').addEventListener('click', () => {
-    el('#photoInput').click();
-  });
-  el('#photoInput').addEventListener('change', (event) => {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
+
+  function capturePhoto(video: HTMLVideoElement): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d')!.drawImage(video, 0, 0);
+    const img = document.createElement('img');
+    img.src = canvas.toDataURL('image/jpeg');
+    img.style.cssText = 'width:100%;max-height:200px;border-radius:4px;margin-bottom:10px;';
+    const container = el('#photoResult');
+    container.innerHTML = '';
+    container.appendChild(img);
+    // 显示手动输入界面（因单文件无法做真正OCR）
+    showPhotoManualInput();
+    stopPhoto();
+  }
+
+  function showPhotoManualInput(): void {
     const model = vm();
-    // 模拟识别结果
-    const mockProducts = model.products.filter(() => Math.random() > 0.7).slice(0, 3);
-    el('#photoResult').innerHTML = `<div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '识别结果（请确认后生成入库单）' : 'Recognition result (confirm to create inbound)'}</div>` +
-      mockProducts.map(p => `<div class="scan-result-card">
-        <div class="name">${esc(nameOf(p, model.lang))}</div>
-        <div class="spec">${esc(p.spec ?? '')}</div>
-        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
-          <label style="font-size:11px">${model.lang === 'zh' ? '数量' : 'Qty'}: <input type="number" value="6" min="1" style="width:60px;padding:4px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg)"></label>
-          <label style="font-size:11px">${model.lang === 'zh' ? '单位' : 'Unit'}: <select style="padding:4px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg)"><option>${model.lang === 'zh' ? '瓶' : 'btl'}</option><option>${model.lang === 'zh' ? '件' : 'case'}</option></select></label>
-        </div>
-      </div>`).join('') +
-      `<button class="btn-primary" style="width:100%;margin-top:12px" id="photoConfirmBtn">${model.lang === 'zh' ? '确认生成入库单' : 'Confirm Inbound'}</button>`;
-    el('#photoConfirmBtn').addEventListener('click', () => {
-      showToast(model.lang === 'zh' ? '已生成入库单（演示）' : 'Inbound created (demo)');
-      el('#photoMask').hidden = true;
+    const container = el('#photoResult');
+    const form = document.createElement('div');
+    form.style.cssText = 'margin-top:10px;';
+    form.innerHTML = `
+      <div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '请手动输入识别结果（拍照识别需后端OCR支持）' : 'Input recognition manually (OCR requires backend)'}</div>
+      <input type="text" id="photoName" placeholder="${model.lang === 'zh' ? '酒品名称' : 'Product name'}" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
+      <input type="number" id="photoQty" placeholder="${model.lang === 'zh' ? '数量' : 'Quantity'}" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
+      <button class="btn-primary" id="photoAddBtn" style="width:100%">${model.lang === 'zh' ? '添加入库单' : 'Add to inbound'}</button>
+    `;
+    container.appendChild(form);
+    document.getElementById('photoAddBtn')!.addEventListener('click', () => {
+      const name = (document.getElementById('photoName') as HTMLInputElement).value.trim();
+      const qty = parseInt((document.getElementById('photoQty') as HTMLInputElement).value, 10);
+      if (!name || !qty) {
+        showToast(model.lang === 'zh' ? '请输入名称和数量' : 'Enter name and quantity');
+        return;
+      }
+      // 匹配商品
+      const product = model.products.find(p => p.nameZh.includes(name) || nameOf(p, model.lang).includes(name));
+      if (product) {
+        showToast(model.lang === 'zh' ? `已匹配: ${nameOf(product, model.lang)}` : `Matched: ${nameOf(product, model.lang)}`);
+        // 打开记一笔弹窗
+        el('#photoMask').hidden = true;
+        openRecord('in');
+        setTimeout(() => {
+          const select = document.getElementById('recSpirit') as HTMLSelectElement;
+          if (select) select.value = product.id;
+          const qtyInput = document.getElementById('recQty') as HTMLInputElement;
+          if (qtyInput) qtyInput.value = String(qty);
+        }, 100);
+      } else {
+        showToast(model.lang === 'zh' ? '未找到匹配商品' : 'No match found');
+      }
     });
-  });
+  }
 
   window.addEventListener('resize', applyMode);
 
