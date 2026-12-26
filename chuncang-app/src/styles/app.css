@@ -128,6 +128,17 @@ svg{display:block}
 .kpi .v small{font-family:var(--sans);font-size:10px;color:var(--dim);margin-left:3px;letter-spacing:0}
 .kpi .v.hot{color:var(--up)}
 
+.role-select{padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);font-size:12px;margin-left:8px}
+.log-body{padding:16px;overflow-y:auto;max-height:calc(100vh - 60px)}
+.log-item{padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
+.log-item .log-time{color:var(--dim);font-size:10px}
+.log-item .log-action{margin-top:2px}
+.log-item .log-detail{color:var(--dim);font-size:11px;margin-top:2px}
+.log-item .log-user{display:inline-block;padding:1px 6px;background:var(--bg3);border-radius:3px;font-size:10px;margin-right:6px}
+.approval-content{font-size:12px;line-height:1.8}
+.approval-content .field{margin-bottom:8px}
+.approval-content .field label{color:var(--dim);display:block;margin-bottom:2px}
+
 /* ---------- 新用户入口 ---------- */
 .entry-bar{display:flex;gap:12px;padding:16px;border-bottom:1px solid var(--line);background:var(--bg3)}
 .entry-btn{display:flex;align-items:center;gap:8px;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s}

@@ -1047,6 +1047,136 @@ function bind(): void {
     showToast(vm().lang === 'zh' ? '已加载演示数据' : 'Demo data loaded');
     el('#entryBar').style.display = 'none';
   });
+
+  // ===== 角色权限系统 =====
+  type Role = 'boss' | 'sales' | 'warehouse' | 'finance';
+  let currentRole: Role = (localStorage.getItem('chuncang-role') as Role) || 'boss';
+
+  function applyRole(role: Role): void {
+    currentRole = role;
+    localStorage.setItem('chuncang-role', role);
+    (el('#roleSelect') as HTMLSelectElement).value = role;
+    // 权限控制：仓管不能改销售单，销售不能改盘点结果
+    const isBoss = role === 'boss';
+    const isSales = role === 'sales';
+    const isWarehouse = role === 'warehouse';
+    const isFinance = role === 'finance';
+    // 记一笔按钮：仓管只能入库/出库/调拨/盘点，销售只能出库
+    el('#deskRecordBtn').style.display = isFinance ? 'none' : '';
+    // 报表：财务和老板可见
+    document.querySelectorAll('[data-view="report"]').forEach(el => {
+      (el as HTMLElement).style.display = (isBoss || isFinance) ? '' : 'none';
+    });
+    // 设置：只有老板可见
+    document.querySelectorAll('[data-view="setting"]').forEach(el => {
+      (el as HTMLElement).style.display = isBoss ? '' : 'none';
+    });
+    // 盘点：老板和仓管
+    document.querySelectorAll('[data-view="stocktake"]').forEach(el => {
+      (el as HTMLElement).style.display = (isBoss || isWarehouse) ? '' : 'none';
+    });
+    // 审批：只有老板
+    el('#approvalMask').style.display = isBoss ? '' : 'none';
+  }
+
+  el('#roleSelect').addEventListener('change', (event) => {
+    applyRole((event.target as HTMLSelectElement).value as Role);
+    showToast(vm().lang === 'zh' ? `已切换为${(event.target as HTMLSelectElement).selectedOptions[0]?.text}` : `Role switched`);
+    renderAll();
+  });
+  applyRole(currentRole);
+
+  // ===== 操作日志 =====
+  interface LogEntry {
+    id: string;
+    time: number;
+    user: string;
+    role: Role;
+    action: string;
+    target: string;
+    before?: string;
+    after?: string;
+  }
+
+  function getLogs(): LogEntry[] {
+    try {
+      return JSON.parse(localStorage.getItem('chuncang-logs') || '[]');
+    } catch { return []; }
+  }
+
+  function addLog(action: string, target: string, before?: string, after?: string): void {
+    const logs = getLogs();
+    logs.unshift({
+      id: `log_${Date.now()}`,
+      time: Date.now(),
+      user: currentRole === 'boss' ? '老板' : currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务',
+      role: currentRole,
+      action,
+      target,
+      before,
+      after
+    });
+    localStorage.setItem('chuncang-logs', JSON.stringify(logs.slice(0, 200)));
+  }
+
+  el('#logBtn').addEventListener('click', () => {
+    const model = vm();
+    const logs = getLogs();
+    el('#logBody').innerHTML = logs.length === 0
+      ? `<div class="dim" style="text-align:center;padding:20px">${model.lang === 'zh' ? '暂无操作记录' : 'No logs yet'}</div>`
+      : logs.map(log => `<div class="log-item">
+          <div class="log-time">${new Date(log.time).toLocaleString()}</div>
+          <div class="log-action"><span class="log-user">${log.user}</span>${esc(log.action)}</div>
+          <div class="log-detail">${esc(log.target)}${log.before ? ` · ${esc(log.before)} → ${esc(log.after ?? '')}` : ''}</div>
+        </div>`).join('');
+    el('#logPanel').hidden = false;
+  });
+  el('#logClose').addEventListener('click', () => {
+    el('#logPanel').hidden = true;
+  });
+
+  // ===== 审批系统 =====
+  let pendingApproval: { action: string; target: string; callback: () => void } | null = null;
+
+  function requireApproval(action: string, target: string, callback: () => void): void {
+    if (currentRole === 'boss') {
+      // 老板直接执行
+      callback();
+      addLog(action, target);
+      return;
+    }
+    // 其他角色需要审批
+    pendingApproval = { action, target, callback };
+    el('#approvalContent').innerHTML = `<div class="approval-content">
+      <div class="field"><label>${vm().lang === 'zh' ? '操作类型' : 'Action'}</label>${esc(action)}</div>
+      <div class="field"><label>${vm().lang === 'zh' ? '操作对象' : 'Target'}</label>${esc(target)}</div>
+      <div class="field"><label>${vm().lang === 'zh' ? '申请人' : 'Applicant'}</label>${currentRole === 'sales' ? '销售' : currentRole === 'warehouse' ? '仓管' : '财务'}</div>
+    </div>`;
+    el('#approvalMask').hidden = false;
+  }
+
+  el('#approvalApprove').addEventListener('click', () => {
+    if (pendingApproval) {
+      pendingApproval.callback();
+      addLog(pendingApproval.action, pendingApproval.target, undefined, '已批准');
+      showToast(vm().lang === 'zh' ? '已批准并执行' : 'Approved');
+      pendingApproval = null;
+    }
+    el('#approvalMask').hidden = true;
+  });
+  el('#approvalReject').addEventListener('click', () => {
+    if (pendingApproval) {
+      addLog(pendingApproval.action, pendingApproval.target, undefined, '已拒绝');
+      showToast(vm().lang === 'zh' ? '已拒绝' : 'Rejected');
+      pendingApproval = null;
+    }
+    el('#approvalMask').hidden = true;
+  });
+  el('#approvalClose').addEventListener('click', () => {
+    el('#approvalMask').hidden = true;
+    pendingApproval = null;
+  });
+
   el('#recordSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
   el('#detailSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
   el('#backdrop').addEventListener('click', () => {

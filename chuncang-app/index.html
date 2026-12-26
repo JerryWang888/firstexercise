@@ -48,6 +48,13 @@
       </button>
       <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
       <button class="btn-ghost sm" id="themeToggle" data-i18n="themeToggle" style="margin-left:8px">明亮</button>
+      <select id="roleSelect" class="role-select" data-i18n-title="roleSelect">
+        <option value="boss" data-i18n="roleBoss">老板</option>
+        <option value="sales" data-i18n="roleSales">销售</option>
+        <option value="warehouse" data-i18n="roleWarehouse">仓管</option>
+        <option value="finance" data-i18n="roleFinance">财务</option>
+      </select>
+      <button class="btn-ghost sm" id="logBtn" data-i18n="logBtn" style="margin-left:8px">日志</button>
     </div>
   </header>
 
@@ -398,6 +405,32 @@
         <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
         <button class="btn-primary" id="photoTakeBtn" style="width:100%;margin-top:12px" data-i18n="photoTake">拍摄 / 选择照片</button>
         <div id="photoResult" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作日志面板 -->
+  <div class="side-panel" id="logPanel" hidden>
+    <div class="sph-head">
+      <div class="sph-title" data-i18n="logTitle">操作日志</div>
+      <button class="btn-ghost sm" id="logClose" data-i18n="close">关闭</button>
+    </div>
+    <div class="log-body" id="logBody"></div>
+  </div>
+
+  <!-- 审批弹窗 -->
+  <div class="modal-mask" id="approvalMask" hidden>
+    <div class="modal" style="width:400px">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="approvalTitle">操作审批</div>
+        <button class="btn-ghost sm" id="approvalClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="approvalContent"></div>
+        <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn-ghost" id="approvalReject" data-i18n="approvalReject">拒绝</button>
+          <button class="btn-primary" id="approvalApprove" data-i18n="approvalApprove">批准</button>
+        </div>
       </div>
     </div>
   </div>
