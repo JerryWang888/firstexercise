@@ -143,6 +143,7 @@ test('入库单新建商品后自动选中、提交真实流水并刷新保留',
 
   await page.reload();
   await expect(page.locator('#kpis .kpi')).toHaveCount(9);
+  await page.waitForTimeout(700);
   await dismissPopups(page);
   state = await snapshot(page);
   expect(state.products.find((item: any) => item.id === product.id)).toEqual(product);
@@ -284,7 +285,7 @@ test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
   ]);
 });
 
-test('非老板盘点经审批执行并保留双方日志', async ({ page }) => {
+test('非老板盘点可查看审批内容，经老板批准后执行并保留双方日志', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);
   const product = state.products[0];
@@ -296,15 +297,63 @@ test('非老板盘点经审批执行并保留双方日志', async ({ page }) => 
   await page.locator('#recCase').fill('1');
   await page.locator('#recBottle').fill('0');
   await page.locator('#recSubmit').click();
-  await page.locator('#recordSheet [data-close]').click();
+
+  await expect(page.locator('#approvalMask')).toBeVisible();
+  await expect(page.locator('#approvalContent')).toContainText(product.nameZh);
+  await expect(page.locator('#approvalContent')).toContainText('6 瓶');
+  await expect(page.locator('#approvalContent')).toContainText('销售');
+  await expect(page.locator('#approvalApprove')).toBeHidden();
+  await expect(page.locator('#approvalReject')).toBeHidden();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+  await expect(page.locator('#backdrop')).not.toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+
   await page.locator('#roleSelect').selectOption('boss');
   await expect(page.locator('#approvalApprove')).toBeVisible();
   await page.locator('#approvalApprove').click();
 
+  await expect(page.locator('#approvalMask')).toBeHidden();
   expect((await snapshot(page)).entries).toHaveLength(state.entries.length + 1);
   await page.locator('#logBtn').click();
   await expect(page.locator('#logBody')).toContainText('销售');
   await expect(page.locator('#logBody')).toContainText('老板');
+});
+
+test('审批拒绝和关闭均不修改库存且页面可继续操作', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+  const product = state.products[0];
+
+  await page.locator('#roleSelect').selectOption('warehouse');
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="damage"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('1');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#approvalMask')).toBeVisible();
+  await expect(page.locator('#approvalContent')).toContainText('破损出库');
+  await page.locator('#roleSelect').selectOption('boss');
+  await page.locator('#approvalReject').click();
+  await expect(page.locator('#approvalMask')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('库存未修改');
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+
+  await page.locator('#roleSelect').selectOption('sales');
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="supplier-return"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('1');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#approvalContent')).toContainText('供应商退货');
+  await page.locator('#approvalClose').click();
+  await expect(page.locator('#approvalMask')).toBeHidden();
+  await expect(page.locator('#backdrop')).not.toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+
+  await page.locator('#fabRecord').click();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
 });
 
 test('预警处理后进入历史记录', async ({ page }) => {
@@ -315,4 +364,235 @@ test('预警处理后进入历史记录', async ({ page }) => {
   await ignore.click();
   await page.locator('#alertSeg [data-astate="done"]').click();
   await expect(page.locator('#alertBody')).toContainText('忽略');
+  const state = await snapshot(page);
+  const ignored = Object.values(state.alertHandles as Record<string, any[]>)
+    .flat()
+    .filter((handle: any) => handle.action === 'ignored');
+  expect(ignored).toHaveLength(1);
+});
+
+test('预警动作生成真实调拨、补货单、清货清单并保存安全库存', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const stockBy = (state: any, spiritId: string, warehouse: string) => state.entries
+    .filter((entry: any) => entry.spiritId === spiritId && entry.warehouse === warehouse)
+    .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+  await page.locator('.tab[data-view="alert"]').click();
+
+  // 一键调拨：先真实调拨 1 瓶形成分仓库存，再从对应预警执行调拨
+  await page.locator('.tab[data-view="alert"]').click();
+  let target: { product: any; source: string } | null = null;
+  const rows = page.locator('#alertBody .alert-row');
+  for (let i = 0; i < 10 && !target; i++) {
+    const row = rows.nth(i);
+    if ((await row.count()) === 0) break;
+    const productName = await row.locator('b').first().innerText();
+    const product = before.products.find((item: any) => item.nameZh === productName);
+    if (!product) continue;
+    const source = ['warehouse', 'store', 'consignment']
+      .find(warehouse => stockBy(before, product.id, warehouse) >= 1);
+    if (source) target = { product, source };
+  }
+  expect(target).toBeTruthy();
+  const destination = target!.source === 'store' ? 'warehouse' : 'store';
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="move"]').click();
+  await page.locator('#recSpirit').selectOption(target!.product.id);
+  await page.locator('#recWh').selectOption(target!.source);
+  await page.locator('#recTo').selectOption(destination);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('1');
+  await page.locator('#recSubmit').click();
+  const sheet = page.locator('#recordSheet');
+  if (await sheet.evaluate(node => node.classList.contains('on'))) {
+    await page.locator('[data-close="recordSheet"]').click();
+  }
+
+  await page.locator('.tab[data-view="alert"]').click();
+  const transferRow = page.locator('#alertBody .alert-row')
+    .filter({ hasText: target!.product.nameZh })
+    .first();
+  await expect(transferRow).toBeVisible();
+  await transferRow.locator('[data-alert-act="transfer"]').click();
+  const afterTransfer = await snapshot(page);
+  const countKind = (state: any, kind: string) => state.entries.filter((entry: any) => entry.kind === kind).length;
+  expect(countKind(afterTransfer, 'transfer-out')).toBe(countKind(before, 'transfer-out') + 2);
+  expect(countKind(afterTransfer, 'transfer-in')).toBe(countKind(before, 'transfer-in') + 2);
+
+  // 生成补货单
+  await page.locator('#alertBody .alert-row [data-alert-act="restock"]').first().click();
+  const afterRestock = await snapshot(page);
+  expect(afterRestock.restockOrders).toHaveLength(1);
+  expect(afterRestock.restockOrders[0].orderNo).toMatch(/^RO/);
+  await expect(page.locator('#alertRecords')).toContainText('补货单');
+
+  // 加入清货清单
+  await page.locator('#alertBody .alert-row [data-alert-act="clearance"]').first().click();
+  const afterClearance = await snapshot(page);
+  expect(afterClearance.clearanceItems).toHaveLength(1);
+  await expect(page.locator('#alertRecords')).toContainText('清货清单');
+
+  // 修改阈值：打开对应商品设置并保存
+  const thresholdRow = page.locator('#alertBody .alert-row').first();
+  const thresholdName = await thresholdRow.locator('b').first().innerText();
+  await thresholdRow.locator('[data-alert-act="threshold"]').click();
+  await expect(page.locator('#thresholdMask')).toBeVisible();
+  await expect(page.locator('#thresholdProduct')).toHaveText(thresholdName);
+  await page.locator('#thresholdValue').fill('99');
+  await page.locator('#thresholdForm button[type="submit"]').click();
+  await expect(page.locator('#thresholdMask')).toBeHidden();
+  const afterThreshold = await snapshot(page);
+  const updated = afterThreshold.products.find((item: any) => item.nameZh === thresholdName);
+  expect(updated.safetyStockBottles).toBe(99);
+});
+
+test('新建销售单必须选择客户酒品仓库数量单价并生成唯一编号', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const usedNos = new Set(before.salesOrders.map((order: any) => order.orderNo));
+  const customerId = before.customers[0].id;
+  const spiritId = before.products[0].id;
+
+  await page.locator('.tab[data-view="sales"]').click();
+  await page.locator('#newSoBtn').click();
+  await expect(page.locator('#salesOrderMask')).toBeVisible();
+  await page.locator('#soCustomerInput').selectOption(customerId);
+  await page.locator('#soSpiritInput').selectOption(spiritId);
+  await page.locator('#soWarehouseInput').selectOption('warehouse');
+  await page.locator('#soCaseInput').fill('1');
+  await page.locator('#soBottleInput').fill('2');
+  await page.locator('#soPriceInput').fill('888');
+  await page.locator('#salesOrderForm button[type="submit"]').click();
+  await expect(page.locator('#salesOrderMask')).toBeHidden();
+
+  const after = await snapshot(page);
+  expect(after.salesOrders.length).toBe(before.salesOrders.length + 1);
+  const created = after.salesOrders[after.salesOrders.length - 1];
+  expect(created.customerId).toBe(customerId);
+  expect(created.spiritId).toBe(spiritId);
+  expect(created.warehouse).toBe('warehouse');
+  expect(created.unitPriceFen).toBe(88800);
+  expect(usedNos.has(created.orderNo)).toBe(false);
+  await expect(page.locator('#soList')).toContainText(created.orderNo);
+});
+
+test('新建客户填写真实资料，编辑时回填并保存', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="customer"]').click();
+  await page.locator('#newCuBtn').click();
+  await expect(page.locator('#customerMask')).toBeVisible();
+  await page.locator('#customerNameInput').fill('验收客户甲');
+  await page.locator('#customerPhoneInput').fill('13900001111');
+  await page.locator('#customerNoteInput').fill('首次拜访');
+  await page.locator('#customerForm button[type="submit"]').click();
+  await expect(page.locator('#customerMask')).toBeHidden();
+
+  const state = await snapshot(page);
+  const created = state.customers.find((customer: any) => customer.nameZh === '验收客户甲');
+  expect(created).toBeTruthy();
+  expect(created.phone).toBe('13900001111');
+  expect(created.note).toBe('首次拜访');
+
+  await page.locator(`[data-cu-act="edit"][data-cu="${created.id}"]`).click();
+  await expect(page.locator('#customerFormTitle')).toContainText('编辑客户');
+  await expect(page.locator('#customerNameInput')).toHaveValue('验收客户甲');
+  await expect(page.locator('#customerPhoneInput')).toHaveValue('13900001111');
+  await page.locator('#customerNoteInput').fill('已回访');
+  await page.locator('#customerForm button[type="submit"]').click();
+
+  const after = await snapshot(page);
+  const saved = after.customers.find((customer: any) => customer.id === created.id);
+  expect(saved.nameZh).toBe('验收客户甲');
+  expect(saved.note).toBe('已回访');
+});
+
+test('导出视图下载匹配当前筛选的真实 CSV', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await page.locator('#stockSearch').fill('茅台');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    (window as any).__csv = '';
+    const original = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob: Blob) => {
+      void blob.text().then(text => { (window as any).__csv = text; });
+      return original(blob);
+    };
+  });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#deskTools [data-i18n="exportBtn"]').click()
+  ]);
+  expect(download.suggestedFilename()).toContain('.csv');
+  await page.waitForFunction(() => ((window as any).__csv ?? '').length > 0);
+  const content = await page.evaluate(() => (window as any).__csv as string);
+  const lines = content.split('\r\n').filter((line: string) => line.trim() !== '');
+  expect(lines[0]).toContain('酒品');
+  expect(lines.length).toBeGreaterThan(1);
+  for (const line of lines.slice(1)) expect(line).toContain('茅台');
+});
+
+test('勾选两款酒打开对比弹窗展示库存成本状态与流水', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const rows = page.locator('#tableBody tr');
+  await rows.nth(0).locator('input.chk').check();
+  await rows.nth(1).locator('input.chk').check();
+  await page.locator('#compareBtn').click();
+  await expect(page.locator('#compareMask')).toBeVisible();
+  await expect(page.locator('#compareBody')).toContainText('总库存');
+  await expect(page.locator('#compareBody')).toContainText('平均成本');
+  await expect(page.locator('#compareBody')).toContainText('近期流水');
+  await page.locator('#compareClose').click();
+  await expect(page.locator('#compareMask')).toBeHidden();
+});
+
+test('提货卡发放登记权益，兑换生成销售单并出库且不可重复兑换', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const stockIn = (state: any, spiritId: string, warehouse: string) => state.entries
+    .filter((entry: any) => entry.spiritId === spiritId && entry.warehouse === warehouse)
+    .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+  const product = before.products.find((item: any) => stockIn(before, item.id, 'warehouse') >= 2);
+  expect(product).toBeTruthy();
+  const customerId = before.customers[0].id;
+
+  await page.locator('.tab[data-view="gift"]').click();
+  await page.locator('#issueGiftBtn').click();
+  await expect(page.locator('#giftIssueMask')).toBeVisible();
+  await page.locator('#giftCustomerInput').selectOption(customerId);
+  await page.locator('#giftSpiritInput').selectOption(product.id);
+  await page.locator('#giftWarehouseInput').selectOption('warehouse');
+  await page.locator('#giftBottlesInput').fill('2');
+  await page.locator('#giftExpiryInput').fill('2027-12-31');
+  await page.locator('#giftIssueForm button[type="submit"]').click();
+  await expect(page.locator('#giftIssueMask')).toBeHidden();
+
+  const issued = await snapshot(page);
+  const card = issued.giftCards[issued.giftCards.length - 1];
+  expect(card.status).toBe('active');
+  expect(card.bottles).toBe(2);
+  // 发放只登记权益，不扣库存
+  expect(stockIn(issued, product.id, 'warehouse')).toBe(stockIn(before, product.id, 'warehouse'));
+
+  await page.locator('#redeemGiftBtn').click();
+  await page.locator('#redeemCardNo').fill(card.id);
+  await page.locator('#giftRedeemForm button[type="submit"]').click();
+  await expect(page.locator('#giftRedeemMask')).toBeHidden();
+
+  const after = await snapshot(page);
+  const redeemed = after.giftCards.find((item: any) => item.id === card.id);
+  expect(redeemed.status).toBe('redeemed');
+  const order = after.salesOrders.find((item: any) => item.id === redeemed.redeemedOrderId);
+  expect(order.status).toBe('shipped');
+  const redeemEntries = after.entries.filter((entry: any) => entry.kind === 'gift-redeem' && entry.spiritId === product.id);
+  expect(redeemEntries.length).toBe(1);
+  expect(redeemEntries[0].bottlesDelta).toBe(-2);
+
+  await page.locator('#redeemGiftBtn').click();
+  await page.locator('#redeemCardNo').fill(card.id);
+  await page.locator('#giftRedeemForm button[type="submit"]').click();
+  await expect(page.locator('#giftRedeemMask')).toBeVisible();
+  await expect(page.locator('#redeemCardHint')).toContainText('已经兑换');
 });

@@ -118,3 +118,110 @@ describe('Store 持久化 STO-I', () => {
     expect(storage.getItem('chuncang.state.v2')).toBe('{not-json');
   });
 });
+
+describe('正式版业务回归 STO-BIZ', () => {
+  let storage: MemoryStorage;
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+  });
+
+  it('连续新建销售单编号唯一，且不与演示单号重复', () => {
+    const store = new Store(storage, clock);
+    const product = store.snapshot.products[0]!;
+    const customer = store.snapshot.customers[0]!;
+    const used = new Set(store.snapshot.salesOrders.map(order => order.orderNo));
+    const created = [0, 1, 2].map(() => store.addSalesOrder({
+      customerId: customer.id,
+      spiritId: product.id,
+      warehouse: 'store',
+      averageCostFenAtOrder: product.referencePriceFen,
+      cases: 1,
+      bottles: 0,
+      unitPriceFen: product.referencePriceFen
+    }));
+    const numbers = created.map(order => order.orderNo!);
+    expect(new Set(numbers).size).toBe(3);
+    for (const number of numbers) expect(used.has(number)).toBe(false);
+  });
+
+  it('同一预警忽略两次只写入一条处理记录', () => {
+    const store = new Store(storage, clock);
+    const alert = store.alerts()[0]!;
+    store.handleAlert(alert.key, 'ignored', '忽略');
+    store.handleAlert(alert.key, 'ignored', '忽略');
+    const ignored = store.snapshot.alertHandles[alert.key]!.filter(handle => handle.action === 'ignored');
+    expect(ignored).toHaveLength(1);
+  });
+
+  it('补货单与清货清单按预警去重并持久化', () => {
+    const store = new Store(storage, clock);
+    const alert = store.alerts()[0]!;
+    const data = { alertKey: alert.key, spiritId: alert.spiritId, warehouse: 'warehouse' as const, bottles: 12 };
+    const first = store.addRestockOrder(data);
+    const second = store.addRestockOrder(data);
+    expect(second.id).toBe(first.id);
+    expect(store.snapshot.restockOrders).toHaveLength(1);
+
+    const item = store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3 });
+    store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3 });
+    expect(store.snapshot.clearanceItems).toHaveLength(1);
+    expect(item.bottles).toBe(3);
+
+    const reopened = new Store(storage, clock);
+    expect(reopened.snapshot.restockOrders).toHaveLength(1);
+    expect(reopened.snapshot.clearanceItems).toHaveLength(1);
+  });
+
+  it('提货卡兑换生成已发货销售单和出库流水，且拒绝重复兑换', () => {
+    const store = new Store(storage, clock);
+    const inventory = store.inventory();
+    const product = store.snapshot.products.find(
+      item => (inventory.spirits[item.id]?.byWarehouse.store ?? 0) >= 2
+    )!;
+    const customer = store.snapshot.customers[0]!;
+    const before = store.inventory().spirits[product.id]!.totalBottles;
+    const card = store.addGiftCard({
+      customerId: customer.id,
+      spiritId: product.id,
+      warehouse: 'store',
+      bottles: 2,
+      issuePriceFen: product.referencePriceFen,
+      issueCostFen: 0,
+      expiredAt: NOW + 86_400_000
+    });
+
+    const { order, entries } = store.redeemGiftCard(card.id);
+    expect(order.status).toBe('shipped');
+    expect(entries[0]?.kind).toBe('gift-redeem');
+    expect(entries[0]?.salesOrderId).toBe(order.id);
+    expect(store.inventory().spirits[product.id]!.totalBottles).toBe(before - 2);
+    expect(store.snapshot.giftCards.find(item => item.id === card.id)!.status).toBe('redeemed');
+    expect(() => store.redeemGiftCard(card.id)).toThrow('CARD_ALREADY_REDEEMED');
+  });
+
+  it('过期提货卡不能兑换', () => {
+    const store = new Store(storage, clock);
+    const product = store.snapshot.products[0]!;
+    const card = store.addGiftCard({
+      spiritId: product.id,
+      warehouse: 'store',
+      bottles: 1,
+      issuePriceFen: product.referencePriceFen,
+      issueCostFen: 0,
+      expiredAt: NOW - 1
+    });
+    expect(() => store.redeemGiftCard(card.id)).toThrow('CARD_EXPIRED');
+  });
+
+  it('编辑客户保存真实资料并可重新读取', () => {
+    const store = new Store(storage, clock);
+    const customer = store.snapshot.customers[0]!;
+    store.updateCustomer(customer.id, { nameZh: '张三', phone: '13800000000', note: '重点客户' });
+    const reopened = new Store(storage, clock);
+    const saved = reopened.snapshot.customers.find(item => item.id === customer.id)!;
+    expect(saved.nameZh).toBe('张三');
+    expect(saved.phone).toBe('13800000000');
+    expect(saved.note).toBe('重点客户');
+  });
+});

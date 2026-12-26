@@ -39,14 +39,15 @@
         <span style="opacity:.3">|</span>
         <button data-i18n="exportBtn">导出视图</button>
         <span style="opacity:.3">|</span>
-        <button id="helpBtn" data-i18n="thresholds">自动阈值</button>
+        <button id="helpBtn" data-i18n="thresholds">阈值说明</button>
       </div>
       <div class="lang">
         <button data-lang="zh" class="on">中</button>
         <button data-lang="en">EN</button>
       </div>
-      <button class="icon-btn" id="refreshBtn" title="刷新">
+      <button class="icon-btn" id="refreshBtn" title="本地刷新" data-i18n-title="localRefresh">
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+        <span data-i18n="localRefresh">本地刷新</span>
       </button>
       <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
       <button class="btn-ghost sm" id="themeToggle" data-i18n="themeToggle" style="margin-left:8px">明亮</button>
@@ -117,7 +118,7 @@
         <input type="text" id="stockSearch" class="stock-search noprint" placeholder="搜索商品名 / 品牌 / 规格…">
         <div class="stock-toolbar-right">
           <button class="btn-ghost noprint" id="scanBtn" style="font-size:11px" data-i18n="scanBtn">扫码</button>
-          <button class="btn-ghost noprint" id="photoBtn" style="font-size:11px" data-i18n="photoBtn">拍照识别</button>
+          <button class="btn-ghost noprint" id="photoBtn" style="font-size:11px" data-i18n="photoBtn">拍照后手动录入</button>
           <div class="mode" id="viewMode">
             <button class="on" data-mode="table" data-i18n="tableView">表格</button>
             <button data-mode="aggregate" data-i18n="aggregateView">聚合</button>
@@ -173,6 +174,7 @@
       <div style="margin:8px 0"><button class="btn-ghost sm" id="toggleRulesBtn" data-i18n="ruleTitle">规则配置</button></div>
       <div id="rulesBody" hidden></div>
       <div id="alertBody"></div>
+      <div id="alertRecords"></div>
     </section>
 
     <!-- 行情 -->
@@ -253,7 +255,7 @@
       <div class="page-head">
         <div>
           <h1 data-i18n="giftTitle">提货卡</h1>
-          <span data-i18n="giftSub">发放扣主仓，兑换绑定销售单</span>
+          <span data-i18n="giftSub">发放登记提货权益，兑换时校验并出库</span>
         </div>
         <div class="seg-inline">
           <button class="btn-primary" id="issueGiftBtn" data-i18n="giftIssue">发放</button>
@@ -439,6 +441,136 @@
     </div>
   </div>
 
+  <!-- 商品预警阈值 -->
+  <div class="modal-mask" id="thresholdMask" hidden>
+    <div class="modal" style="width:400px">
+      <div class="modal-head">
+        <div style="font-weight:600">修改商品安全库存</div>
+        <button class="btn-ghost sm" id="thresholdClose" type="button">关闭</button>
+      </div>
+      <form id="thresholdForm">
+        <div class="modal-body">
+          <div id="thresholdProduct" style="margin-bottom:12px;font-weight:600"></div>
+          <label class="field-b"><span>安全库存（瓶）</span>
+            <input id="thresholdValue" type="number" min="0" step="1" required>
+          </label>
+          <div class="dim">保存后按新阈值重新计算该商品预警。</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="thresholdCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">保存阈值</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 真实销售单表单 -->
+  <div class="modal-mask" id="salesOrderMask" hidden>
+    <div class="modal" style="width:520px">
+      <div class="modal-head">
+        <div style="font-weight:600">新建销售单</div>
+        <button class="btn-ghost sm" id="salesOrderClose" type="button">关闭</button>
+      </div>
+      <form id="salesOrderForm">
+        <div class="modal-body">
+          <label class="field-b"><span>客户 *</span><select id="soCustomerInput" required></select></label>
+          <label class="field-b"><span>酒品 *</span><select id="soSpiritInput" required></select></label>
+          <label class="field-b"><span>发货仓库 *</span><select id="soWarehouseInput" required></select></label>
+          <div class="product-form-grid">
+            <label class="field-b"><span>件数</span><input id="soCaseInput" type="number" min="0" step="1" value="0" required></label>
+            <label class="field-b"><span>散瓶数</span><input id="soBottleInput" type="number" min="0" step="1" value="1" required></label>
+          </div>
+          <label class="field-b"><span>成交单价（元/瓶）*</span><input id="soPriceInput" type="number" min="0" step="0.01" required></label>
+          <label class="field-b"><span>备注</span><input id="soNoteInput" type="text"></label>
+          <div class="dim">确认后仅创建待发货订单；点击“确认发货”时才扣减库存。</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="salesOrderCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">创建销售单</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 客户资料表单 -->
+  <div class="modal-mask" id="customerMask" hidden>
+    <div class="modal" style="width:440px">
+      <div class="modal-head">
+        <div style="font-weight:600" id="customerFormTitle">新建客户</div>
+        <button class="btn-ghost sm" id="customerClose" type="button">关闭</button>
+      </div>
+      <form id="customerForm">
+        <div class="modal-body">
+          <label class="field-b"><span>姓名 *</span><input id="customerNameInput" type="text" required></label>
+          <label class="field-b"><span>电话</span><input id="customerPhoneInput" type="text"></label>
+          <label class="field-b"><span>备注</span><input id="customerNoteInput" type="text"></label>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="customerCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">保存客户</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 发放提货卡 -->
+  <div class="modal-mask" id="giftIssueMask" hidden>
+    <div class="modal" style="width:500px">
+      <div class="modal-head">
+        <div style="font-weight:600">发放提货卡</div>
+        <button class="btn-ghost sm" id="giftIssueClose" type="button">关闭</button>
+      </div>
+      <form id="giftIssueForm">
+        <div class="modal-body">
+          <label class="field-b"><span>客户 *</span><select id="giftCustomerInput" required></select></label>
+          <label class="field-b"><span>酒品 *</span><select id="giftSpiritInput" required></select></label>
+          <label class="field-b"><span>兑换仓库 *</span><select id="giftWarehouseInput" required></select></label>
+          <label class="field-b"><span>数量（瓶）*</span><input id="giftBottlesInput" type="number" min="1" step="1" value="1" required></label>
+          <label class="field-b"><span>有效期至 *</span><input id="giftExpiryInput" type="date" required></label>
+          <div class="dim">发放时登记提货权益、不扣库存；兑换时校验卡状态和该仓库库存，再生成已发货销售单及出库流水。</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="giftIssueCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">确认发放</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 兑换提货卡 -->
+  <div class="modal-mask" id="giftRedeemMask" hidden>
+    <div class="modal" style="width:440px">
+      <div class="modal-head">
+        <div style="font-weight:600">兑换提货卡</div>
+        <button class="btn-ghost sm" id="giftRedeemClose" type="button">关闭</button>
+      </div>
+      <form id="giftRedeemForm">
+        <div class="modal-body">
+          <label class="field-b"><span>选择或输入卡号 *</span>
+            <input id="redeemCardNo" type="text" list="giftCardNumbers" required>
+            <datalist id="giftCardNumbers"></datalist>
+          </label>
+          <div id="redeemCardHint" class="dim">将校验是否有效、是否过期、是否已经兑换，并检查兑换仓库库存。</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="giftRedeemCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">确认兑换并出库</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 酒品对比 -->
+  <div class="modal-mask" id="compareMask" hidden>
+    <div class="modal" style="width:min(1100px,96vw);max-height:90vh;overflow:auto">
+      <div class="modal-head">
+        <div style="font-weight:600">酒品对比</div>
+        <button class="btn-ghost sm" id="compareClose" type="button">关闭</button>
+      </div>
+      <div class="modal-body" id="compareBody"></div>
+    </div>
+  </div>
+
   <!-- 批量导入弹窗 -->
   <div class="modal-mask" id="importMask" hidden>
     <div class="modal" style="width:640px;max-height:80vh;overflow-y:auto">
@@ -544,7 +676,6 @@
       <button data-rt="move" data-i18n="rMove">调拨</button>
       <button data-rt="check" data-i18n="rCheck">盘点</button>
       <button data-rt="return" data-i18n="rReturn">销售退货</button>
-      <button data-rt="exchange" data-i18n="rExchange">换货</button>
       <button data-rt="damage" data-i18n="rDamage">破损</button>
       <button data-rt="supplier-return" data-i18n="rSupplierReturn">供应商退货</button>
       <button data-rt="internal" data-i18n="rInternal">内部领用</button>

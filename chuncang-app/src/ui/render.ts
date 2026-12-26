@@ -789,9 +789,9 @@ export function soHtml(vm: ViewModel, state: 'all' | 'pending' | 'shipped' | 're
             <div class="so-date">${shortDate(vm, order.createdAt)}</div>
           </div>
           <div class="so-body">
-            <div class="so-line"><b>${name}</b><span class="dim">${esc(order.warehouse)}</span></div>
+            <div class="so-line"><b>${name}</b><span class="dim">${esc(warehouseName(vm, order.warehouse))}</span></div>
             <div class="so-line"><span>${t(vm, 'soCustomer')}</span><span>${cuName}</span></div>
-            <div class="so-line"><span>${t(vm, 'soPrice')}</span><span>${money(order.unitPriceFen)}</span><span class="dim">× ${qty} btl</span></div>
+            <div class="so-line"><span>${t(vm, 'soPrice')}</span><span>${money(order.unitPriceFen)}</span><span class="dim">× ${qty} ${t(vm, 'bottle')}</span></div>
           </div>
           <div class="so-foot">
             <span><span class="dim">${t(vm, 'soRevenue')}</span>${rev}</span>
@@ -911,27 +911,36 @@ export function customerHtml(vm: ViewModel): string {
 }
 
 export function giftHtml(vm: ViewModel): string {
+  const now = Date.now();
   const rows = vm.giftCards.map(g => {
     const product = productById(vm, g.spiritId);
     const name = product ? esc(nameOf(product, vm.lang)) : esc(g.spiritId);
+    const expired = g.status !== 'redeemed' && g.expiredAt !== undefined && g.expiredAt <= now;
+    const effectiveStatus = g.status === 'redeemed' ? 'redeemed' : expired ? 'expired' : g.status;
     const statusLabel =
-      g.status === 'active' ? t(vm, 'giftActive')
-      : g.status === 'redeemed' ? t(vm, 'giftRedeemed')
+      effectiveStatus === 'active' ? t(vm, 'giftActive')
+      : effectiveStatus === 'redeemed' ? t(vm, 'giftRedeemed')
       : t(vm, 'giftExpired');
-    const expired = g.expiredAt ? shortDate(vm, g.expiredAt) : '—';
+    const expiredText = g.expiredAt ? shortDate(vm, g.expiredAt) : '—';
+    const redeemHint = effectiveStatus === 'redeemed'
+      ? `<div class="g-sub dim">${vm.lang === 'zh' ? '已兑换，不能重复使用' : 'Redeemed; cannot be reused'}</div>`
+      : expired
+        ? `<div class="g-sub dim">${vm.lang === 'zh' ? '已过期，不能兑换' : 'Expired; cannot be redeemed'}</div>`
+        : '';
     return `<div class="g-card">
       <div class="g-head">
         <span class="g-no">#${esc(g.id)}</span>
-        <span class="st st-${g.status}">${statusLabel}</span>
+        <span class="st st-${effectiveStatus}">${statusLabel}</span>
       </div>
       <div class="g-body">
-        <b>${name}</b> <span class="dim">${esc(g.warehouse)}</span>
+        <b>${name}</b> <span class="dim">${esc(warehouseName(vm, g.warehouse))}</span>
       </div>
-      <div class="g-sub dim">${g.bottles} btl · ${money(g.issuePriceFen)} / btl · ${esc(g.note ?? '')}</div>
-      <div class="g-sub dim">${t(vm, 'giftExpire')}: ${esc(expired)}</div>
+      <div class="g-sub dim">${g.bottles} ${t(vm, 'bottle')} · ${money(g.issuePriceFen)} / ${t(vm, 'bottle')} · ${esc(g.note ?? '')}</div>
+      <div class="g-sub dim">${t(vm, 'giftExpire')}: ${esc(expiredText)}</div>
+      ${redeemHint}
     </div>`;
   });
-  return rows.length ? rows.join('') : `<div class="empty">暂无提货卡</div>`;
+  return rows.length ? rows.join('') : `<div class="empty">${vm.lang === 'zh' ? '暂无提货卡' : 'No gift cards'}</div>`;
 }
 
 export function ledgerHtml(vm: ViewModel): string {
@@ -954,7 +963,7 @@ export function ledgerHtml(vm: ViewModel): string {
         <td>${shortDate(vm, entry.occurredAt)} <span class="dim">${shortTime(vm, entry.occurredAt)}</span></td>
         <td><span class="k ${kind.cls}">${kind.label}</span></td>
         <td>${name}</td>
-        <td class="dim">${esc(entry.warehouse)}</td>
+        <td class="dim">${esc(warehouseName(vm, entry.warehouse))}</td>
         <td class="r">${bottlesDelta}</td>
         <td class="r">${moneyStr}</td>
         <td class="r dim">${entry.grossProfitFen !== undefined ? signedMoney(entry.grossProfitFen) : ''}</td>
@@ -1221,7 +1230,7 @@ export function spiritHistoryHtml(
     return `<tr>
       <td class="dim">${shortDate(vm, e.occurredAt)} ${shortTime(vm, e.occurredAt)}</td>
       <td><span class="k ${k.cls}">${k.label}</span></td>
-      <td class="dim">${esc(e.warehouse)}</td>
+      <td class="dim">${esc(warehouseName(vm, e.warehouse))}</td>
       <td class="r ${cls}">${del}</td>
       <td class="r dim">${money(e.costDeltaFen)}</td>
       <td class="r">${unit}</td>

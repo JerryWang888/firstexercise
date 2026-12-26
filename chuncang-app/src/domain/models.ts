@@ -259,3 +259,24 @@ export interface AlertHandle {
   handledAt: number;
   handledBy: string;
 }
+
+export interface RestockOrder {
+  id: string;
+  orderNo: string;
+  alertKey: string;
+  spiritId: string;
+  warehouse: SellableWarehouse;
+  bottles: number;
+  status: 'pending';
+  note?: string;
+  createdAt: number;
+}
+
+export interface ClearanceItem {
+  id: string;
+  alertKey: string;
+  spiritId: string;
+  bottles: number;
+  note?: string;
+  createdAt: number;
+}

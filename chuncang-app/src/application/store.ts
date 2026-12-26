@@ -1,15 +1,17 @@
 import { evaluateInventoryAlerts, sortAlerts, type AlertStatus, type InventoryAlert } from '../domain/alerts';
 import { projectInventory } from '../domain/inventory-projector';
-import { resolveReverseMode, reverseEntry } from '../domain/inventory-commands';
+import { resolveReverseMode, reverseEntry, redeemGiftCard as buildGiftRedemption } from '../domain/inventory-commands';
 import type {
   AlertHandle,
   AlertRule,
+  ClearanceItem,
   Clock,
   Customer,
   GiftCard,
   Inventory,
   LedgerEntry,
   Product,
+  RestockOrder,
   SalesOrder,
   SellableWarehouse,
   StocktakeLine,
@@ -37,6 +39,8 @@ export interface AppState {
   customers: Customer[];
   salesOrders: SalesOrder[];
   giftCards: GiftCard[];
+  restockOrders: RestockOrder[];
+  clearanceItems: ClearanceItem[];
   stocktakeTasks: StocktakeTask[];
   stocktakeLines: StocktakeLine[];
   /** 门店级预警规则覆盖 */
@@ -87,6 +91,8 @@ function seed(now: number): AppState {
     customers,
     salesOrders,
     giftCards,
+    restockOrders: [],
+    clearanceItems: [],
     stocktakeTasks: [],
     stocktakeLines: [],
     alertConfigs: [],
@@ -135,7 +141,13 @@ export class Store {
     try {
       const parsed: unknown = JSON.parse(raw);
       if (isValidState(parsed)) {
-        return { ...parsed, p0Seen: parsed.p0Seen ?? {}, demandBottles: parsed.demandBottles ?? {} };
+        return {
+          ...parsed,
+          p0Seen: parsed.p0Seen ?? {},
+          demandBottles: parsed.demandBottles ?? {},
+          restockOrders: parsed.restockOrders ?? [],
+          clearanceItems: parsed.clearanceItems ?? []
+        };
       }
     } catch {
       // 损坏数据不静默覆盖，保留原文由界面提示恢复
@@ -273,6 +285,8 @@ export class Store {
 
   /** 处理或忽略某条预警，追加一条 AlertHandle */
   handleAlert(key: string, action: AlertHandle['action'], note?: string, handledBy = 'user'): void {
+    const existing = this.state.alertHandles[key] ?? [];
+    if (action === 'ignored' && existing.some(handle => handle.action === 'ignored')) return;
     const handle: AlertHandle = {
       alertKey: key,
       action,
@@ -280,9 +294,32 @@ export class Store {
       handledAt: this.clock.now(),
       handledBy
     };
-    const existing = this.state.alertHandles[key] ?? [];
     this.state.alertHandles = { ...this.state.alertHandles, [key]: [...existing, handle] };
     this.emit();
+  }
+
+  addRestockOrder(data: Omit<RestockOrder, 'id' | 'orderNo' | 'status' | 'createdAt'>): RestockOrder {
+    const existing = this.state.restockOrders.find(order => order.alertKey === data.alertKey);
+    if (existing) return existing;
+    const order: RestockOrder = {
+      ...data,
+      id: `ro${this.nextId()}`,
+      orderNo: `RO${String(this.state.seq).padStart(5, '0')}`,
+      status: 'pending',
+      createdAt: this.clock.now()
+    };
+    this.state.restockOrders = [...this.state.restockOrders, order];
+    this.emit();
+    return order;
+  }
+
+  addClearanceItem(data: Omit<ClearanceItem, 'id' | 'createdAt'>): ClearanceItem {
+    const existing = this.state.clearanceItems.find(item => item.alertKey === data.alertKey);
+    if (existing) return existing;
+    const item: ClearanceItem = { ...data, id: `cl${this.nextId()}`, createdAt: this.clock.now() };
+    this.state.clearanceItems = [...this.state.clearanceItems, item];
+    this.emit();
+    return item;
   }
 
   /** 设置门店级预警规则覆盖 */
@@ -380,16 +417,37 @@ export class Store {
 
   // ===== 销售单 =====
 
+  private nextSalesOrderId(): string {
+    let id = '';
+    do {
+      id = `so${this.nextId()}`;
+    } while (this.state.salesOrders.some(order => order.id === id));
+    return id;
+  }
+
+  private nextSalesOrderNo(): string {
+    const used = new Set(this.state.salesOrders.map(order => order.orderNo).filter(Boolean));
+    let max = 0;
+    for (const orderNo of used) {
+      const match = /^SO(\d+)$/.exec(orderNo ?? '');
+      if (match) max = Math.max(max, Number(match[1]));
+    }
+    let next = max + 1;
+    let orderNo = `SO${String(next).padStart(5, '0')}`;
+    while (used.has(orderNo)) orderNo = `SO${String(++next).padStart(5, '0')}`;
+    return orderNo;
+  }
+
   addSalesOrder(order: Omit<SalesOrder, 'id' | 'status' | 'revenueFen' | 'cogsFen' | 'grossProfitFen' | 'createdAt'>): SalesOrder {
     const full: SalesOrder = {
       ...order,
-      id: `so${this.nextId()}`,
+      id: this.nextSalesOrderId(),
       status: 'pending',
       revenueFen: 0,
       cogsFen: 0,
       grossProfitFen: 0,
       createdAt: this.clock.now(),
-      orderNo: order.orderNo ?? `SO${String(this.state.seq).padStart(5, '0')}`
+      orderNo: this.nextSalesOrderNo()
     };
     this.state.salesOrders = [...this.state.salesOrders, full];
     this.emit();
@@ -467,6 +525,58 @@ export class Store {
   updateGiftCard(id: string, patch: Partial<Omit<GiftCard, 'id' | 'createdAt'>>): void {
     this.state.giftCards = this.state.giftCards.map(g => (g.id === id ? { ...g, ...patch } : g));
     this.emit();
+  }
+
+  redeemGiftCard(giftCardId: string): { order: SalesOrder; entries: LedgerEntry[] } {
+    const card = this.state.giftCards.find(item => item.id === giftCardId);
+    if (!card) throw new Error('CARD_NOT_FOUND');
+    if (card.status === 'redeemed') throw new Error('CARD_ALREADY_REDEEMED');
+    const now = this.clock.now();
+    if (card.status === 'expired' || (card.expiredAt !== undefined && card.expiredAt <= now)) {
+      throw new Error('CARD_EXPIRED');
+    }
+    const product = this.state.products.find(item => item.id === card.spiritId);
+    if (!product) throw new Error('PRODUCT_NOT_FOUND');
+    const orderId = this.nextSalesOrderId();
+    const result = buildGiftRedemption(this.inventory(), product, {
+      giftCardId: card.id,
+      orderId,
+      spiritId: card.spiritId,
+      warehouse: card.warehouse,
+      bottles: card.bottles,
+      unitPriceFen: card.issuePriceFen,
+      ...(card.customerId ? { customerId: card.customerId } : {}),
+      note: `提货卡 ${card.id} 兑换`
+    }, { now, nextId: () => this.nextId() });
+    if (!result.ok) throw new Error(result.error.code);
+
+    const revenueFen = result.value.reduce((sum, entry) => sum + (entry.unitPriceFen ?? 0) * Math.abs(entry.bottlesDelta), 0);
+    const cogsFen = result.value.reduce((sum, entry) => sum + (entry.cogsFen ?? 0), 0);
+    const order: SalesOrder = {
+      id: orderId,
+      orderNo: this.nextSalesOrderNo(),
+      ...(card.customerId ? { customerId: card.customerId } : {}),
+      spiritId: card.spiritId,
+      warehouse: card.warehouse,
+      averageCostFenAtOrder: this.inventory().spirits[card.spiritId]?.averageCostFen ?? 0,
+      cases: Math.floor(card.bottles / product.bottlesPerCase),
+      bottles: card.bottles % product.bottlesPerCase,
+      unitPriceFen: card.issuePriceFen,
+      revenueFen,
+      cogsFen,
+      grossProfitFen: revenueFen - cogsFen,
+      status: 'shipped',
+      createdAt: now,
+      shippedAt: now,
+      note: `提货卡 ${card.id} 兑换`
+    };
+    this.state.salesOrders = [...this.state.salesOrders, order];
+    this.state.giftCards = this.state.giftCards.map(item => item.id === card.id
+      ? { ...item, status: 'redeemed', redeemedOrderId: orderId, redeemedAt: now }
+      : item);
+    this.state.entries = [...this.state.entries, ...result.value];
+    this.emit();
+    return { order, entries: result.value };
   }
 
   acknowledge(key: string): void {
