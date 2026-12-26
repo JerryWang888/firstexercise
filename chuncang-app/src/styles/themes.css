@@ -2,9 +2,6 @@
    通过 <html data-theme="ink|cellar|paper|moutai"> 切换，
    默认 ink 即原始黑金主题，无需额外覆盖。 */
 
-/* 茅台官网风格需要思源宋体 */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
-
 /* ---------- 夜蓝酒窖 ---------- */
 :root[data-theme="cellar"] {
   --bg: #060f1d;
