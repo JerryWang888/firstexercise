@@ -1874,13 +1874,20 @@ function bind(): void {
 
   // ===== 拍照识别 =====
   let photoStream: MediaStream | null = null;
+  let photoSession = 0;
 
   el('#photoBtn').addEventListener('click', async () => {
+    const session = ++photoSession;
     el('#photoMask').hidden = false;
     el('#photoResult').innerHTML = '';
     // 尝试调用摄像头
     try {
-      photoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (session !== photoSession) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      photoStream = stream;
       const video = document.createElement('video');
       video.srcObject = photoStream;
       video.autoplay = true;
@@ -1896,6 +1903,7 @@ function bind(): void {
       captureBtn.onclick = () => capturePhoto(video);
       container.appendChild(captureBtn);
     } catch (e) {
+      if (session !== photoSession) return;
       el('#photoResult').innerHTML = `<div style="font-size:12px;color:var(--dim);text-align:center;padding:20px">${vm().lang === 'zh' ? '摄像头不可用，请手动输入' : 'Camera unavailable, input manually'}</div>`;
       showPhotoManualInput();
     }
@@ -1909,14 +1917,18 @@ function bind(): void {
   }
 
   el('#photoClose').addEventListener('click', () => {
+    photoSession++;
     stopPhoto();
     el('#photoMask').hidden = true;
   });
   el('#photoTakeBtn').addEventListener('click', () => {
+    photoSession++;
     stopPhoto();
     input('#photoInput').click();
   });
   input('#photoInput').addEventListener('change', () => {
+    photoSession++;
+    stopPhoto();
     const file = input('#photoInput').files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -1952,7 +1964,9 @@ function bind(): void {
   function showPhotoManualInput(): void {
     const model = vm();
     const container = el('#photoResult');
+    container.querySelector('[data-photo-manual]')?.remove();
     const form = document.createElement('div');
+    form.dataset.photoManual = '';
     form.style.cssText = 'margin-top:10px;';
     form.innerHTML = `
       <div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '请手动输入识别结果（拍照识别需后端OCR支持）' : 'Input recognition manually (OCR requires backend)'}</div>

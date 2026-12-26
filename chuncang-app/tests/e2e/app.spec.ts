@@ -96,6 +96,39 @@ test('扫码匹配后打开对应出库单', async ({ page }) => {
   await expect(page.locator('#recType [data-rt="out"]')).toHaveClass(/on/);
 });
 
+test('延迟摄像头拒绝不会清空已确认的照片入库信息', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () => new Promise((_, reject) => {
+          (window as any).denyCamera = () => reject(new DOMException('Denied', 'NotAllowedError'));
+        })
+      }
+    });
+  });
+  await open(page);
+  const state = await snapshot(page);
+  const product = state.products[0];
+
+  await page.locator('#photoBtn').click();
+  await page.locator('#photoInput').setInputFiles('../assets/product-375.jpg');
+  await expect(page.locator('#photoResult img')).toBeVisible();
+  await page.locator('#photoName').fill(product.nameZh);
+  await page.locator('#photoQty').fill('2');
+  await page.evaluate(() => (window as any).denyCamera());
+
+  await expect(page.locator('#photoResult img')).toBeVisible();
+  await expect(page.locator('#photoName')).toHaveCount(1);
+  await expect(page.locator('#photoName')).toHaveValue(product.nameZh);
+  await page.locator('#photoAddBtn').click();
+  await expect(page.locator('#photoMask')).toBeHidden();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  await expect(page.locator('#recSpirit')).toHaveValue(product.id);
+  await expect(page.locator('#recCase')).toHaveValue('0');
+  await expect(page.locator('#recBottle')).toHaveValue('2');
+});
+
 test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
   await open(page);
   const name = `自动化导入酒${Date.now()}`;
