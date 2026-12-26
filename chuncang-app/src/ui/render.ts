@@ -355,6 +355,17 @@ export function kpiHtml(vm: ViewModel): string {
     .filter(e => e.kind === 'stocktake' && e.occurredAt >= Date.now() - 7 * 86_400_000 && e.bottlesDelta !== 0)
     .length;
 
+  // 总库存成本
+  const totalCostFen = vm.products.reduce((sum, p) => {
+    const stock = stockOf(vm, p.id);
+    return sum + stock.totalBottles * p.referencePriceFen;
+  }, 0);
+  const totalCostWan = (totalCostFen / 100 / 10000).toFixed(1);
+
+  // 总盈亏（所有销售订单毛利）
+  const totalProfitFen = vm.salesOrders.reduce((sum, o) => sum + o.grossProfitFen, 0);
+  const totalProfitWan = (totalProfitFen / 100 / 10000).toFixed(1);
+
   const items: Array<{ key: string; value: string; unit: string; cls?: string; sub?: string }> = [
     { key: 'kpiTodayIn', value: String(todayIn), unit: t(vm, 'bottle'), cls: 'up' },
     { key: 'kpiTodayOut', value: String(todayOut), unit: t(vm, 'bottle'), cls: 'down' },
@@ -362,7 +373,9 @@ export function kpiHtml(vm: ViewModel): string {
     { key: 'kpiOutStock', value: String(outCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: outCount > 0 ? 'down' : '' },
     { key: 'kpiOverStock', value: String(overCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: overCount > 0 ? 'down' : '' },
     { key: 'kpiSlowStock', value: String(slowCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: slowCount > 0 ? 'down' : '' },
-    { key: 'kpiVariance', value: String(varianceCount), unit: vm.lang === 'zh' ? '条' : 'entries', cls: varianceCount > 0 ? 'down' : '' }
+    { key: 'kpiVariance', value: String(varianceCount), unit: vm.lang === 'zh' ? '条' : 'entries', cls: varianceCount > 0 ? 'down' : '' },
+    { key: 'kpiTotalCost', value: totalCostWan, unit: vm.lang === 'zh' ? '万' : 'w', cls: '' },
+    { key: 'kpiTotalProfit', value: totalProfitWan, unit: vm.lang === 'zh' ? '万' : 'w', cls: totalProfitFen >= 0 ? 'up' : 'down' }
   ];
 
   return items
