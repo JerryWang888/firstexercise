@@ -253,8 +253,8 @@ export interface StoreAlertConfig {
 // 但为了 models.ts 做引用，这里放一个扩展版本的"处理记录"接口
 export interface AlertHandle {
   alertKey: string;
-  /** 处理后状态：handled / ignored */
-  action: 'handled' | 'ignored';
+  /** 处理后状态 */
+  action: 'handled' | 'ignored' | 'transfer' | 'restock' | 'clearance' | 'threshold';
   note?: string;
   handledAt: number;
   handledBy: string;

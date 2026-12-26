@@ -168,10 +168,13 @@ export class Store {
       defaultLevel: c.defaultLevel,
       enabled: c.enabled
     };
-    // 2. 聚合 handles → handledKeys
+    // 2. 聚合 handles → handledKeys（transfer/restock/clearance/threshold 都视为 handled）
     const handledKeys: Record<string, AlertStatus> = {};
     for (const [key, arr] of Object.entries(this.state.alertHandles)) {
-      if (arr.length > 0) handledKeys[key] = arr[arr.length - 1]!.action;
+      if (arr.length > 0) {
+        const lastAction = arr[arr.length - 1]!.action;
+        handledKeys[key] = lastAction === 'ignored' ? 'ignored' : 'handled';
+      }
     }
     // 3. 调用 evaluateInventoryAlerts（内置 DEFAULT_ALERT_RULES 会被覆盖）
     return sortAlerts(
@@ -296,6 +299,14 @@ export class Store {
     } else {
       this.state.alertConfigs = [...this.state.alertConfigs, merged];
     }
+    this.emit();
+  }
+
+  /** 批量导入商品 */
+  importProducts(products: Product[]): void {
+    const existing = new Set(this.state.products.map(p => p.id));
+    const newProducts = products.filter(p => !existing.has(p.id));
+    this.state.products = [...this.state.products, ...newProducts];
     this.emit();
   }
 

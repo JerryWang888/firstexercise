@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0b0907">
-<title>醇藏 · 库存与风险预警</title>
+<title>醇藏——酒商专用库存经营助手</title>
 <link rel="stylesheet" href="./src/styles/app.css">
 <link rel="stylesheet" href="./src/styles/themes.css">
 <link rel="icon" href="data:,">
@@ -25,7 +25,7 @@
     <div class="topbar-in">
       <div class="mobile-brand">
         <span class="n" data-i18n="brand">醇藏</span>
-        <span class="s">CHUNCANG · CELLAR</span>
+        <span class="s">酒商专用库存经营助手</span>
       </div>
       <div class="top-search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -47,11 +47,28 @@
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
       </button>
       <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
+      <button class="btn-ghost sm" id="themeToggle" data-i18n="themeToggle" style="margin-left:8px">明亮</button>
     </div>
   </header>
 
-  <!-- 仓库情况：库存 + 盈亏（置顶主位） -->
+  <!-- 新用户入口 -->
+  <div class="entry-bar" id="entryBar">
+    <button class="entry-btn entry-primary" id="entryImport">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+      <span data-i18n="entryImport">导入现有库存表</span>
+    </button>
+    <button class="entry-btn entry-secondary" id="entryDemo">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      <span data-i18n="entryDemo">使用演示数据体验</span>
+    </button>
+  </div>
+
+  <!-- 今日核心指标 -->
   <div class="kpis" id="kpis"></div>
+  <!-- 实际可售库存 -->
+  <div id="sellableStock"></div>
+  <!-- 今天最该处理的 3 件事 -->
+  <div id="todayTop3"></div>
 
   <!-- 左侧：预警中心 + 政策时间线 -->
   <aside class="side">
@@ -59,7 +76,8 @@
       <div class="brand-mark">醇</div>
       <div>
         <div class="brand-name" data-i18n="brand">醇藏</div>
-        <div class="brand-sub">CHUNCANG · CELLAR</div>
+        <div class="brand-sub" data-i18n="brandSub">酒商专用库存经营助手</div>
+        <div class="brand-slogan" data-i18n="brandSlogan">今天该补什么、调什么、清什么，一眼看清。</div>
       </div>
     </div>
 
@@ -86,8 +104,10 @@
     <!-- 库存 -->
     <section class="view" id="view-stock">
       <div class="stock-toolbar">
-        <input type="search" id="stockSearch" class="stock-search noprint" placeholder="搜索商品名 / 品牌 / 规格…">
+        <input type="text" id="stockSearch" class="stock-search noprint" placeholder="搜索商品名 / 品牌 / 规格…">
         <div class="stock-toolbar-right">
+          <button class="btn-ghost noprint" id="scanBtn" style="font-size:11px" data-i18n="scanBtn">扫码</button>
+          <button class="btn-ghost noprint" id="photoBtn" style="font-size:11px" data-i18n="photoBtn">拍照识别</button>
           <div class="mode" id="viewMode">
             <button class="on" data-mode="table" data-i18n="tableView">表格</button>
             <button data-mode="aggregate" data-i18n="aggregateView">聚合</button>
@@ -202,6 +222,7 @@
         <button data-rep="year" data-i18n="repYearly">年报</button>
       </div>
       <div id="reportBody"></div>
+      <div class="report-metrics" id="reportMetrics"></div>
     </section>
 
     <!-- 客户 -->
@@ -333,6 +354,94 @@
       </div>
     </div>
   </div>
+
+  <!-- 扫码弹窗 -->
+  <div class="modal-mask" id="scanMask" hidden>
+    <div class="modal" style="width:400px">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="scanTitle">扫码操作</div>
+        <button class="btn-ghost sm" id="scanClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="scan-area" id="scanArea">
+          <div class="scan-placeholder">
+            <svg viewBox="0 0 24 24" width="48" height="48" style="opacity:.3"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+            <div style="margin-top:8px;font-size:12px;color:var(--dim)" data-i18n="scanPlaceholder">将条码对准扫描区域</div>
+            <div style="font-size:11px;color:var(--dim);margin-top:4px" data-i18n="scanHint">支持扫码入库、出库、调拨、盘点</div>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <label class="field-b"><span data-i18n="scanManual">或手动输入条码</span>
+            <input id="scanInput" type="text" placeholder="输入条码后回车" style="font-size:13px">
+          </label>
+        </div>
+        <div id="scanResult" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 拍照识别弹窗 -->
+  <div class="modal-mask" id="photoMask" hidden>
+    <div class="modal" style="width:480px">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="photoTitle">进货单拍照识别</div>
+        <button class="btn-ghost sm" id="photoClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="photo-area" id="photoArea">
+          <div class="photo-placeholder">
+            <svg viewBox="0 0 24 24" width="48" height="48" style="opacity:.3"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <div style="margin-top:8px;font-size:12px;color:var(--dim)" data-i18n="photoPlaceholder">拍摄进货单照片</div>
+            <div style="font-size:11px;color:var(--dim);margin-top:4px" data-i18n="photoHint">自动识别酒品、数量和单位，确认后生成入库单</div>
+          </div>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+        <button class="btn-primary" id="photoTakeBtn" style="width:100%;margin-top:12px" data-i18n="photoTake">拍摄 / 选择照片</button>
+        <div id="photoResult" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 批量导入弹窗 -->
+  <div class="modal-mask" id="importMask" hidden>
+    <div class="modal" style="width:640px;max-height:80vh;overflow-y:auto">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="importTitle">批量导入库存</div>
+        <button class="btn-ghost sm" id="importClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-steps">
+          <div class="import-step">
+            <div class="import-step-num">1</div>
+            <div>
+              <div style="font-weight:500;margin-bottom:4px" data-i18n="importStep1">下载模板</div>
+              <button class="btn-ghost sm" id="importTemplateBtn" data-i18n="importTemplate">下载 CSV 模板</button>
+            </div>
+          </div>
+          <div class="import-step">
+            <div class="import-step-num">2</div>
+            <div>
+              <div style="font-weight:500;margin-bottom:4px" data-i18n="importStep2">选择文件</div>
+              <input type="file" id="importFileInput" accept=".csv,.txt" style="font-size:12px">
+              <div class="dim" style="font-size:11px;margin-top:4px" data-i18n="importFileHint">支持 CSV 格式（UTF-8 编码）</div>
+            </div>
+          </div>
+          <div class="import-step" id="importPreviewStep" hidden>
+            <div class="import-step-num">3</div>
+            <div style="flex:1">
+              <div style="font-weight:500;margin-bottom:4px" data-i18n="importStep3">预览与确认</div>
+              <div id="importPreviewBody"></div>
+              <div style="margin-top:8px;display:flex;gap:8px">
+                <button class="btn-primary sm" id="importConfirmBtn" data-i18n="importConfirm">确认导入</button>
+                <button class="btn-ghost sm" id="importCancelBtn" data-i18n="cancel">取消</button>
+                <button class="btn-ghost sm" id="importExportErrors" hidden data-i18n="importExportErrors">导出错误行</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- 底部导航 -->
@@ -397,6 +506,11 @@
       <button data-rt="out" data-i18n="rOut">出库</button>
       <button data-rt="move" data-i18n="rMove">调拨</button>
       <button data-rt="check" data-i18n="rCheck">盘点</button>
+      <button data-rt="return" data-i18n="rReturn">销售退货</button>
+      <button data-rt="exchange" data-i18n="rExchange">换货</button>
+      <button data-rt="damage" data-i18n="rDamage">破损</button>
+      <button data-rt="supplier-return" data-i18n="rSupplierReturn">供应商退货</button>
+      <button data-rt="internal" data-i18n="rInternal">内部领用</button>
     </div>
     <div class="fld">
       <label data-i18n="fSpirit">酒品</label>

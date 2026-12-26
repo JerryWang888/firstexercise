@@ -7,7 +7,7 @@ import { SELLABLE_WAREHOUSES } from '../domain/models';
  * 仓库分配规则：成本 ≥1万 → 寄售；茅台中高端 → 仓库；其余门店
  * 售价估算：茅台年份×2.0 / 茅台普通×1.3 / 其他白酒×1.35 / 高端红酒×2.0 / 洋酒×1.3~1.5
  */
-export const demoProducts: Product[] = [
+const rawProducts: Product[] = [
   { id: 'sp1001', nameZh: '黄鹤楼.1916.如意', nameEn: '黄鹤楼.1916.如意', category: 'baijiu', bottlesPerCase: 6, referencePriceFen: 103, safetyStockBottles: 6, brandZh: '黄鹤楼', brandEn: '黄鹤楼', spec: '包 · 成本 76 元 · 2026-12 实体库存' },
   { id: 'sp1002', nameZh: '黄鹤楼.1916.细', nameEn: '黄鹤楼.1916.细', category: 'baijiu', bottlesPerCase: 6, referencePriceFen: 90, safetyStockBottles: 12, brandZh: '黄鹤楼', brandEn: '黄鹤楼', spec: '包 · 成本 67 元 · 2026-12 实体库存' },
   { id: 'sp1003', nameZh: '黄鹤楼.1916.硬', nameEn: '黄鹤楼.1916.硬', category: 'baijiu', bottlesPerCase: 6, referencePriceFen: 94, safetyStockBottles: 12, brandZh: '黄鹤楼', brandEn: '黄鹤楼', spec: '包 · 成本 70 元 · 2026-12 实体库存' },
@@ -1522,6 +1522,37 @@ export const demoProducts: Product[] = [
   { id: 'sp2512', nameZh: '茅台.步步高升.盒子.6瓶装', nameEn: '茅台.步步高升.盒子.6瓶装', category: 'baijiu', bottlesPerCase: 6, referencePriceFen: 507, safetyStockBottles: 6, brandZh: '茅台', brandEn: '茅台', spec: '个 · 成本 390 元 · 2026-12 实体库存' },
   { id: 'sp2513', nameZh: '茅台.步步高升礼盒.小五支装', nameEn: '茅台.步步高升礼盒.小五支装', category: 'baijiu', bottlesPerCase: 6, referencePriceFen: 248, safetyStockBottles: 6, brandZh: '茅台', brandEn: '茅台', spec: '个 · 成本 160 元 · 2026-12 实体库存' },
 ];
+
+/** 后处理：优化 spec 字段，补充年份、规格、件瓶换算信息 */
+function enhanceProducts(products: Product[]): Product[] {
+  return products.map(p => {
+    // 从名称提取年份
+    const yearMatch = p.nameZh.match(/(?:19|20)\d{2}/);
+    const year = yearMatch ? yearMatch[0] : '';
+    // 从名称提取容量
+    const volMatch = p.nameZh.match(/(\d+(?:\.\d+)?)\s*[mM][lL]/);
+    const volume = volMatch ? `${volMatch[1]}ml` : '';
+    // 从名称提取度数
+    const abvMatch = p.nameZh.match(/(\d+(?:\.\d+)?)\s*[%度°]/);
+    const abv = abvMatch ? `${abvMatch[1]}%vol` : '';
+    // 原始单位
+    const unitMatch = p.spec?.match(/^(\S+)\s*·/);
+    const unit = unitMatch ? unitMatch[1] : '';
+    // 构建规范 spec
+    const parts: string[] = [];
+    if (unit) parts.push(unit);
+    if (volume) parts.push(volume);
+    if (abv) parts.push(abv);
+    if (p.bottlesPerCase > 1) parts.push(`${p.bottlesPerCase}瓶/件`);
+    if (year) parts.push(`${year}年`);
+    parts.push('2026-12入库');
+    const spec = parts.join(' · ');
+    return { ...p, spec };
+  });
+}
+
+// 对 demoProducts 做后处理
+export const demoProducts = enhanceProducts(rawProducts);
 
 export function productById(products: readonly Product[], id: string): Product | undefined {
   return products.find(product => product.id === id);

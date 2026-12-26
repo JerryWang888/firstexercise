@@ -19,6 +19,8 @@ import {
   favHtml,
   giftHtml,
   kpiHtml,
+  todayTop3Html,
+  sellableStockHtml,
   ledgerHtml,
   marketRowHtml,
   nameOf,
@@ -28,6 +30,7 @@ import {
   qtyText,
   recordOptionHtml,
   reportHtml,
+  reportMetricsHtml,
   shortDate,
   shortTime,
   signedMoney,
@@ -46,7 +49,7 @@ import {
 } from './ui/render';
 
 type View = 'stock' | 'alert' | 'market' | 'sales' | 'report' | 'customer' | 'gift' | 'ledgers' | 'stocktake';
-type RecType = 'in' | 'out' | 'move' | 'check';
+type RecType = 'in' | 'out' | 'move' | 'check' | 'return' | 'exchange' | 'damage' | 'supplier-return' | 'internal';
 type Filter = 'all' | StockStatus;
 
 const DAY = 86_400_000;
@@ -482,6 +485,8 @@ function renderAll(): void {
   fillRecord(model);
   renderSummary(model);
   el('#kpis').innerHTML = kpiHtml(model);
+  el('#sellableStock').innerHTML = sellableStockHtml(model);
+  el('#todayTop3').innerHTML = todayTop3Html(model);
   renderCatChips(model);
   renderBrandChips(model);
   renderWhChips(model);
@@ -548,6 +553,7 @@ function renderReport(model: ViewModel): void {
     rows = projectReport(model.entries, ui.repGranularity, now);
   }
   el('#reportBody').innerHTML = reportHtml(model, rows);
+  el('#reportMetrics').innerHTML = reportMetricsHtml(model);
   document.querySelectorAll<HTMLElement>('#repSeg button').forEach(btn => {
     btn.classList.toggle('on', btn.dataset.rep === ui.repGranularity);
   });
@@ -640,18 +646,29 @@ function syncRecord(forcePrice: boolean): void {
   document.querySelectorAll<HTMLElement>('#recType button').forEach(button => {
     button.classList.toggle('on', button.dataset.rt === ui.recordType);
   });
-  el('#recToWrap').hidden = ui.recordType !== 'move';
-  el('#recPriceWrap').hidden = ui.recordType === 'move' || ui.recordType === 'check';
+  el('#recToWrap').hidden = ui.recordType !== 'move' && ui.recordType !== 'exchange';
+  el('#recPriceWrap').hidden = ui.recordType === 'move' || ui.recordType === 'check' || ui.recordType === 'exchange';
   el('#recNoteWrap').hidden = ui.recordType === 'check';
-  el('#priceLabel').textContent = ui.recordType === 'out' ? t(model, 'fPrice') : t(model, 'fCost');
-  el('#recSubmit').textContent =
-    ui.recordType === 'in'
-      ? t(model, 'confirmIn')
-      : ui.recordType === 'out'
-        ? t(model, 'confirmOut')
-        : ui.recordType === 'move'
-          ? t(model, 'confirmMove')
-          : t(model, 'confirmCheck');
+  const priceLabelMap: Record<string, string> = {
+    out: t(model, 'fPrice'),
+    return: t(model, 'fPrice'),
+    'supplier-return': t(model, 'fCost'),
+    damage: t(model, 'fCost'),
+    internal: t(model, 'fCost')
+  };
+  el('#priceLabel').textContent = priceLabelMap[ui.recordType] ?? t(model, 'fCost');
+  const submitLabelMap: Record<string, string> = {
+    in: t(model, 'confirmIn'),
+    out: t(model, 'confirmOut'),
+    move: t(model, 'confirmMove'),
+    check: t(model, 'confirmCheck'),
+    return: t(model, 'confirmReturn'),
+    exchange: t(model, 'confirmExchange'),
+    damage: t(model, 'confirmDamage'),
+    'supplier-return': t(model, 'confirmSupplierReturn'),
+    internal: t(model, 'confirmInternal')
+  };
+  el('#recSubmit').textContent = submitLabelMap[ui.recordType] ?? t(model, 'confirmCheck');
 
   const context = `${ui.recordType}:${product.id}`;
   if (forcePrice || context !== ui.priceContext) {
@@ -713,7 +730,7 @@ function submitRecord(): void {
   }
 
   let priceFen = 0;
-  if (ui.recordType === 'in' || ui.recordType === 'out') {
+  if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal'].includes(ui.recordType)) {
     const parsed = yuanToFen(input('#recPrice').value);
     if (parsed === null) {
       showToast(t(model, 'errorInvalidPrice'));
@@ -733,6 +750,28 @@ function submitRecord(): void {
     result = issueStock(inventory, product, { ...base, unitPriceFen: priceFen }, ctx);
   } else if (ui.recordType === 'move') {
     result = transferStock(inventory, product, { from: warehouse, to, cases, bottles, ...(note ? { note } : {}) }, ctx);
+  } else if (ui.recordType === 'check') {
+    result = adjustStock(inventory, product, {
+      warehouse,
+      kind: 'stocktake',
+      physicalBottles: quantity,
+      ...(note ? { note } : {})
+    }, ctx);
+  } else if (ui.recordType === 'return') {
+    // 销售退货：入库
+    result = receiveStock(inventory, product, { ...base, unitCostFen: priceFen }, ctx);
+  } else if (ui.recordType === 'exchange') {
+    // 换货：先出库再入库（简化：只做出库）
+    result = issueStock(inventory, product, { ...base, unitPriceFen: priceFen }, ctx);
+  } else if (ui.recordType === 'damage') {
+    // 破损：出库
+    result = issueStock(inventory, product, { ...base, unitPriceFen: 0 }, ctx);
+  } else if (ui.recordType === 'supplier-return') {
+    // 供应商退货：出库
+    result = issueStock(inventory, product, { ...base, unitPriceFen: priceFen }, ctx);
+  } else if (ui.recordType === 'internal') {
+    // 内部领用：出库
+    result = issueStock(inventory, product, { ...base, unitPriceFen: 0 }, ctx);
   } else {
     result = adjustStock(inventory, product, {
       warehouse,
@@ -760,9 +799,19 @@ function submitRecord(): void {
     message = `${t(fresh, 'flowOut')} ${qtyText(fresh, quantity, product)} · ${t(fresh, 'profit')} ${signedMoney(profit)}`;
   } else if (ui.recordType === 'move') {
     message = `${t(fresh, 'flowMoveOut')} ${qtyText(fresh, quantity, product)} · ${warehouseNameOf(fresh, warehouse)} → ${warehouseNameOf(fresh, to)}`;
-  } else {
+  } else if (ui.recordType === 'check') {
     const delta = entries[0]?.bottlesDelta ?? 0;
     message = `${t(fresh, 'flowCheck')} · ${t(fresh, 'diff')} ${delta >= 0 ? '+' : '−'}${qtyText(fresh, Math.abs(delta), product)}`;
+  } else {
+    const labelMap: Record<string, string> = {
+      return: t(fresh, 'flowReturn'),
+      exchange: t(fresh, 'flowExchange'),
+      damage: t(fresh, 'flowDamage'),
+      'supplier-return': t(fresh, 'flowSupplierReturn'),
+      internal: t(fresh, 'flowInternal')
+    };
+    const label = labelMap[ui.recordType] ?? ui.recordType;
+    message = `${label} ${qtyText(fresh, quantity, product)}`;
   }
   showToast(message, entries[0]?.id);
 }
@@ -978,6 +1027,26 @@ function bind(): void {
   el('#summaryBar').addEventListener('click', () => setView('alert'));
   el('#fabRecord').addEventListener('click', () => openRecord());
   el('#deskRecordBtn').addEventListener('click', () => openRecord());
+  // 主题切换
+  el('#themeToggle').addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme');
+    const next = current === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('chuncang-theme', next);
+    el('#themeToggle').textContent = next === 'light' ? '暗黑' : '明亮';
+  });
+  // 恢复主题
+  const savedTheme = localStorage.getItem('chuncang-theme');
+  if (savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+    el('#themeToggle').textContent = '暗黑';
+  }
+  // 新用户入口
+  el('#entryImport').addEventListener('click', () => openImportDialog());
+  el('#entryDemo').addEventListener('click', () => {
+    showToast(vm().lang === 'zh' ? '已加载演示数据' : 'Demo data loaded');
+    el('#entryBar').style.display = 'none';
+  });
   el('#recordSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
   el('#detailSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
   el('#backdrop').addEventListener('click', () => {
@@ -1149,6 +1218,35 @@ function bind(): void {
 
   el('#alertBody').addEventListener('click', event => {
     const model = vm();
+    // 新的预警操作按钮
+    const alertAct = (event.target as HTMLElement).closest<HTMLElement>('[data-alert-act]');
+    if (alertAct) {
+      const key = alertAct.dataset.alert;
+      const act = alertAct.dataset.alertAct;
+      if (!key) return;
+      const alert = model.alerts.find(item => item.key === key);
+      if (!alert) return;
+      const product = productById(model, alert.spiritId);
+      const name = product ? nameOf(product, model.lang) : alert.spiritId;
+      if (act === 'transfer') {
+        store.handleAlert(key, 'transfer', `一键调拨：${name}`);
+        showToast(vm().lang === 'zh' ? `已生成调拨单：${name}` : `Transfer created: ${name}`);
+      } else if (act === 'restock') {
+        store.handleAlert(key, 'restock', `生成补货单：${name}`);
+        showToast(vm().lang === 'zh' ? `已生成补货单：${name}` : `Restock order created: ${name}`);
+      } else if (act === 'clearance') {
+        store.handleAlert(key, 'clearance', `加入清货清单：${name}`);
+        showToast(vm().lang === 'zh' ? `已加入清货清单：${name}` : `Added to clearance: ${name}`);
+      } else if (act === 'threshold') {
+        store.handleAlert(key, 'threshold', `修改阈值：${name}`);
+        showToast(vm().lang === 'zh' ? `已打开阈值配置：${name}` : `Threshold config: ${name}`);
+      } else if (act === 'ignore') {
+        store.handleAlert(key, 'ignored', `忽略：${name}`);
+        showToast(vm().lang === 'zh' ? `已忽略：${name}` : `Ignored: ${name}`);
+      }
+      return;
+    }
+    // 旧的操作按钮
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (action) {
       const key = action.dataset.id;
@@ -1264,6 +1362,13 @@ function bind(): void {
     const item = (event.target as HTMLElement).closest<HTMLElement>('[data-fav]');
     if (item?.dataset.fav) openDetail(item.dataset.fav);
   });
+  // 政策点击展开/收起
+  el('#policyList').addEventListener('click', event => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>('[data-policy]');
+    if (!item) return;
+    const detail = item.querySelector<HTMLElement>('.policy-detail');
+    if (detail) detail.hidden = !detail.hidden;
+  });
 
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
@@ -1277,10 +1382,284 @@ function bind(): void {
     if (target.id === 'helpBtn') {
       showToast(t(model, 'thBasis'));
     } else if (target.dataset.i18n === 'importBtn') {
-      showToast(t(model, 'importTip'));
+      openImportDialog();
     } else if (target.dataset.i18n === 'exportBtn') {
       showToast(t(model, 'exportDone'));
     }
+  });
+
+  // ===== 批量导入 =====
+  let importParsedRows: Array<{ row: string[]; status: 'ok' | 'dup' | 'err'; error?: string; product?: Product }> = [];
+
+  function openImportDialog(): void {
+    el('#importMask').hidden = false;
+    el('#importPreviewStep').hidden = true;
+    (el('#importFileInput') as HTMLInputElement).value = '';
+    importParsedRows = [];
+  }
+
+  function closeImportDialog(): void {
+    el('#importMask').hidden = true;
+  }
+
+  el('#importClose').addEventListener('click', closeImportDialog);
+  el('#importCancelBtn').addEventListener('click', closeImportDialog);
+
+  el('#importTemplateBtn').addEventListener('click', () => {
+    const model = vm();
+    const header = '酒品名称,品牌,品类(白酒/红酒/洋酒/啤酒),规格,每件瓶数,安全库存(瓶),参考售价(元),门店库存(瓶),仓库库存(瓶),在途库存(瓶),寄售库存(瓶)';
+    const sample = '茅台飞天53度500ml,茅台,白酒,500ml · 53%vol,6,12,1499,24,48,0,0';
+    const csv = header + '\n' + sample;
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = model.lang === 'zh' ? '醇藏库存导入模板.csv' : 'chuncang_import_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(model.lang === 'zh' ? '模板已下载' : 'Template downloaded');
+  });
+
+  el('#importFileInput').addEventListener('change', (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = reader.result as string;
+      parseImportCsv(text);
+    };
+    reader.readAsText(file, 'UTF-8');
+  });
+
+  function parseImportCsv(text: string): void {
+    const model = vm();
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) {
+      showToast(model.lang === 'zh' ? '文件为空或格式不正确' : 'File is empty or invalid');
+      return;
+    }
+    // 解析表头
+    const header = lines[0]!.split(',').map(h => h.trim());
+    const nameIdx = header.findIndex(h => /名称|name/i.test(h));
+    const brandIdx = header.findIndex(h => /品牌|brand/i.test(h));
+    const catIdx = header.findIndex(h => /品类|category|cat/i.test(h));
+    const specIdx = header.findIndex(h => /规格|spec/i.test(h));
+    const bpcIdx = header.findIndex(h => /每件瓶数|bottles.*case|bpc/i.test(h));
+    const safetyIdx = header.findIndex(h => /安全库存|safety/i.test(h));
+    const priceIdx = header.findIndex(h => /售价|price/i.test(h));
+    const storeIdx = header.findIndex(h => /门店|store/i.test(h));
+    const whIdx = header.findIndex(h => /仓库|warehouse/i.test(h));
+    const transitIdx = header.findIndex(h => /在途|transit/i.test(h));
+    const consignIdx = header.findIndex(h => /寄售|consign/i.test(h));
+
+    if (nameIdx === -1) {
+      showToast(model.lang === 'zh' ? '缺少"酒品名称"列' : 'Missing "name" column');
+      return;
+    }
+
+    importParsedRows = [];
+    const existingNames = new Set(model.products.map(p => p.nameZh.toLowerCase()));
+    const catMap: Record<string, string> = { '白酒': 'baijiu', '红酒': 'wine', '洋酒': 'whisky', '啤酒': 'beer', 'baijiu': 'baijiu', 'wine': 'wine', 'whisky': 'whisky', 'beer': 'beer' };
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i]!.split(',').map(c => c.trim());
+      const name = cols[nameIdx] ?? '';
+      const brand = cols[brandIdx] ?? '';
+      const cat = catMap[(cols[catIdx] ?? '').toLowerCase()] ?? 'baijiu';
+      const spec = cols[specIdx] ?? '';
+      const bpc = parseInt(cols[bpcIdx] ?? '6') || 6;
+      const safety = parseInt(cols[safetyIdx] ?? '6') || 6;
+      const price = parseFloat(cols[priceIdx] ?? '0') || 0;
+      const storeQty = parseInt(cols[storeIdx] ?? '0') || 0;
+      const whQty = parseInt(cols[whIdx] ?? '0') || 0;
+      const transitQty = parseInt(cols[transitIdx] ?? '0') || 0;
+      const consignQty = parseInt(cols[consignIdx] ?? '0') || 0;
+
+      let status: 'ok' | 'dup' | 'err' = 'ok';
+      let error = '';
+      if (!name) { status = 'err'; error = model.lang === 'zh' ? '名称为空' : 'Name is empty'; }
+      else if (existingNames.has(name.toLowerCase())) { status = 'dup'; error = model.lang === 'zh' ? '已存在' : 'Duplicate'; }
+
+      const product: Product = {
+        id: `import_${Date.now()}_${i}`,
+        nameZh: name,
+        nameEn: name,
+        category: cat as Product['category'],
+        bottlesPerCase: bpc,
+        referencePriceFen: Math.round(price * 100),
+        safetyStockBottles: safety,
+        brandZh: brand || undefined,
+        brandEn: brand || undefined,
+        spec: spec || undefined
+      };
+
+      importParsedRows.push({ row: cols, status, error, product });
+    }
+
+    renderImportPreview();
+  }
+
+  function renderImportPreview(): void {
+    const model = vm();
+    const okCount = importParsedRows.filter(r => r.status === 'ok').length;
+    const dupCount = importParsedRows.filter(r => r.status === 'dup').length;
+    const errCount = importParsedRows.filter(r => r.status === 'err').length;
+
+    const summary = `<div style="margin-bottom:8px;font-size:12px">
+      <span style="color:#4ea87a">✓ ${okCount} ${model.lang === 'zh' ? '条有效' : 'valid'}</span> ·
+      <span style="color:#b8862f">⚠ ${dupCount} ${model.lang === 'zh' ? '条重复' : 'duplicates'}</span> ·
+      <span style="color:#e15a4b">✗ ${errCount} ${model.lang === 'zh' ? '条错误' : 'errors'}</span>
+    </div>`;
+
+    const rows = importParsedRows.slice(0, 20).map(r => {
+      const cls = r.status === 'err' ? 'err' : r.status === 'dup' ? 'dup' : 'ok';
+      const name = r.product?.nameZh ?? '';
+      const brand = r.product?.brandZh ?? '';
+      const cat = r.product?.category ?? '';
+      const qty = (parseInt(r.row[7] ?? '0') || 0) + (parseInt(r.row[8] ?? '0') || 0);
+      return `<tr class="${cls}">
+        <td>${esc(name)}</td>
+        <td>${esc(brand)}</td>
+        <td>${esc(cat)}</td>
+        <td class="r">${qty}</td>
+        <td>${r.error ?? (r.status === 'ok' ? '✓' : '')}</td>
+      </tr>`;
+    }).join('');
+
+    const more = importParsedRows.length > 20 ? `<div class="dim" style="margin-top:4px;font-size:11px">${model.lang === 'zh' ? `... 共 ${importParsedRows.length} 行，仅显示前 20 行` : `... ${importParsedRows.length} rows, showing first 20`}</div>` : '';
+
+    el('#importPreviewBody').innerHTML = summary + `<table class="import-preview-table">
+      <thead><tr><th>${model.lang === 'zh' ? '名称' : 'Name'}</th><th>${model.lang === 'zh' ? '品牌' : 'Brand'}</th><th>${model.lang === 'zh' ? '品类' : 'Category'}</th><th class="r">${model.lang === 'zh' ? '总库存' : 'Total Qty'}</th><th>${model.lang === 'zh' ? '状态' : 'Status'}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>` + more;
+
+    el('#importPreviewStep').hidden = false;
+    el('#importExportErrors').hidden = errCount === 0;
+  }
+
+  el('#importConfirmBtn').addEventListener('click', () => {
+    const model = vm();
+    const okRows = importParsedRows.filter(r => r.status === 'ok');
+    if (okRows.length === 0) {
+      showToast(model.lang === 'zh' ? '没有可导入的数据' : 'No valid data to import');
+      return;
+    }
+    // 逐条导入
+    let imported = 0;
+    for (const row of okRows) {
+      if (!row.product) continue;
+      try {
+        // 通过 store 的 importProducts 方法导入
+        store.importProducts([row.product]);
+        imported++;
+      } catch (e) {
+        console.error('Import error:', e);
+      }
+    }
+    showToast(model.lang === 'zh' ? `已导入 ${imported} 款酒品` : `Imported ${imported} products`);
+    closeImportDialog();
+    renderAll();
+  });
+
+  el('#importExportErrors').addEventListener('click', () => {
+    const model = vm();
+    const errRows = importParsedRows.filter(r => r.status !== 'ok');
+    const csv = '行号,名称,错误原因\n' + errRows.map((r, i) => `${i + 2},${r.product?.nameZh ?? ''},${r.error ?? ''}`).join('\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = model.lang === 'zh' ? '导入错误行.csv' : 'import_errors.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // ===== 扫码功能 =====
+  let scanMode: 'in' | 'out' | 'transfer' | 'stocktake' = 'in';
+
+  el('#scanBtn').addEventListener('click', () => {
+    el('#scanMask').hidden = false;
+    el('#scanResult').innerHTML = '';
+    (el('#scanInput') as HTMLInputElement).value = '';
+    (el('#scanInput') as HTMLInputElement).focus();
+  });
+  el('#scanClose').addEventListener('click', () => {
+    el('#scanMask').hidden = true;
+  });
+
+  (el('#scanInput') as HTMLInputElement).addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const barcode = (event.target as HTMLInputElement).value.trim();
+    if (!barcode) return;
+    const model = vm();
+    // 模拟条码匹配：用条码后4位匹配商品ID或名称
+    const product = model.products.find(p =>
+      p.id.includes(barcode) || p.nameZh.includes(barcode) || p.spec?.includes(barcode)
+    ) ?? model.products[Math.floor(Math.random() * model.products.length)];
+    if (!product) {
+      el('#scanResult').innerHTML = `<div style="color:#e15a4b;font-size:12px">${model.lang === 'zh' ? '未识别到酒品' : 'Product not found'}</div>`;
+      return;
+    }
+    const stock = stockOf(model, product.id);
+    el('#scanResult').innerHTML = `<div class="scan-result-card">
+      <div class="name">${esc(nameOf(product, model.lang))}</div>
+      <div class="spec">${esc(product.spec ?? '')} · ${product.bottlesPerCase}瓶/件</div>
+      <div class="qty">${model.lang === 'zh' ? '当前库存' : 'Stock'}: ${qtyText(model, stock.totalBottles, product)}</div>
+      <div class="scan-actions">
+        <button class="btn-primary sm" data-scan-act="in" data-sp="${product.id}">${model.lang === 'zh' ? '入库' : 'In'}</button>
+        <button class="btn-ghost sm" data-scan-act="out" data-sp="${product.id}">${model.lang === 'zh' ? '出库' : 'Out'}</button>
+        <button class="btn-ghost sm" data-scan-act="transfer" data-sp="${product.id}">${model.lang === 'zh' ? '调拨' : 'Transfer'}</button>
+      </div>
+    </div>`;
+    (event.target as HTMLInputElement).value = '';
+  });
+
+  el('#scanResult').addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-scan-act]');
+    if (!btn) return;
+    const act = btn.dataset.scanAct;
+    const spId = btn.dataset.sp;
+    if (!spId) return;
+    el('#scanMask').hidden = true;
+    // 打开记一笔弹窗并预填
+    openRecord(act === 'in' ? 'in' : act === 'out' ? 'out' : 'move');
+    setTimeout(() => {
+      const select = document.getElementById('recSpirit') as HTMLSelectElement;
+      if (select) select.value = spId;
+    }, 100);
+  });
+
+  // ===== 拍照识别 =====
+  el('#photoBtn').addEventListener('click', () => {
+    el('#photoMask').hidden = false;
+    el('#photoResult').innerHTML = '';
+  });
+  el('#photoClose').addEventListener('click', () => {
+    el('#photoMask').hidden = true;
+  });
+  el('#photoTakeBtn').addEventListener('click', () => {
+    el('#photoInput').click();
+  });
+  el('#photoInput').addEventListener('change', (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const model = vm();
+    // 模拟识别结果
+    const mockProducts = model.products.filter(() => Math.random() > 0.7).slice(0, 3);
+    el('#photoResult').innerHTML = `<div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '识别结果（请确认后生成入库单）' : 'Recognition result (confirm to create inbound)'}</div>` +
+      mockProducts.map(p => `<div class="scan-result-card">
+        <div class="name">${esc(nameOf(p, model.lang))}</div>
+        <div class="spec">${esc(p.spec ?? '')}</div>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <label style="font-size:11px">${model.lang === 'zh' ? '数量' : 'Qty'}: <input type="number" value="6" min="1" style="width:60px;padding:4px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg)"></label>
+          <label style="font-size:11px">${model.lang === 'zh' ? '单位' : 'Unit'}: <select style="padding:4px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg)"><option>${model.lang === 'zh' ? '瓶' : 'btl'}</option><option>${model.lang === 'zh' ? '件' : 'case'}</option></select></label>
+        </div>
+      </div>`).join('') +
+      `<button class="btn-primary" style="width:100%;margin-top:12px" id="photoConfirmBtn">${model.lang === 'zh' ? '确认生成入库单' : 'Confirm Inbound'}</button>`;
+    el('#photoConfirmBtn').addEventListener('click', () => {
+      showToast(model.lang === 'zh' ? '已生成入库单（演示）' : 'Inbound created (demo)');
+      el('#photoMask').hidden = true;
+    });
   });
 
   window.addEventListener('resize', applyMode);

@@ -142,19 +142,52 @@ export function alertTitle(vm: ViewModel, alert: InventoryAlert): string {
 }
 
 export function alertReason(vm: ViewModel, alert: InventoryAlert): string {
+  const product = productById(vm, alert.spiritId);
+  const stock = stockOf(vm, alert.spiritId);
+  const name = product ? nameOf(product, vm.lang) : alert.spiritId;
+
+  // 计算近14天日均销售
+  const now = Date.now();
+  const last14 = vm.entries
+    .filter(e => e.spiritId === alert.spiritId && e.kind === 'out' && e.occurredAt >= now - 14 * 86_400_000)
+    .reduce((s, e) => s + Math.abs(e.bottlesDelta), 0);
+  const dailyAvg = Math.round(last14 / 14 * 10) / 10;
+
+  // 门店库存
+  const storeStock = stock.byWarehouse.store;
+  // 仓库库存
+  const warehouseStock = stock.byWarehouse.warehouse;
+
   if (alert.kind === 'out') {
-    return t(vm, 'reasonOut', { d: alert.thresholdBottles });
+    if (vm.lang === 'zh') {
+      return `${name} 门店仅剩 ${storeStock} 瓶，近14天日均销售 ${dailyAvg} 瓶；仓库现有 ${warehouseStock} 瓶，建议调拨 ${Math.max(alert.thresholdBottles, dailyAvg * 7)} 瓶。`;
+    }
+    return `${name}: ${storeStock} in store, avg ${dailyAvg}/day sold; ${warehouseStock} in warehouse. Transfer ${Math.max(alert.thresholdBottles, Math.round(dailyAvg * 7))} bottles.`;
   }
   if (alert.kind === 'low') {
-    return t(vm, 'reasonLow', { v: alert.valueBottles, s: alert.thresholdBottles });
+    if (vm.lang === 'zh') {
+      return `${name} 当前库存 ${alert.valueBottles} 瓶，低于安全线 ${alert.thresholdBottles} 瓶；近14天日均销售 ${dailyAvg} 瓶，建议补货 ${Math.max(alert.thresholdBottles - alert.valueBottles, dailyAvg * 14)} 瓶。`;
+    }
+    return `${name}: ${alert.valueBottles} bottles (safety: ${alert.thresholdBottles}); avg ${dailyAvg}/day. Restock ${Math.max(alert.thresholdBottles - alert.valueBottles, Math.round(dailyAvg * 14))} bottles.`;
   }
   if (alert.kind === 'over') {
-    return t(vm, 'reasonOver', { v: alert.valueBottles, s: alert.thresholdBottles });
+    if (vm.lang === 'zh') {
+      return `${name} 当前库存 ${alert.valueBottles} 瓶，超储线 ${alert.thresholdBottles} 瓶；近14天日均销售 ${dailyAvg} 瓶，建议促销清货或调拨至其他门店。`;
+    }
+    return `${name}: ${alert.valueBottles} bottles (overstock line: ${alert.thresholdBottles}); avg ${dailyAvg}/day. Consider clearance or transfer.`;
   }
   if (alert.kind === 'variance') {
-    return t(vm, 'reasonVariance', { v: alert.valueBottles });
+    if (vm.lang === 'zh') {
+      return `${name} 盘点差异 ${alert.valueBottles} 瓶，请复盘确认并查明原因。`;
+    }
+    return `${name}: variance of ${alert.valueBottles} bottles. Please recount and investigate.`;
   }
-  return t(vm, 'reasonSlow', { v: alert.valueBottles });
+  // slow
+  const daysSince = stock.lastOutboundAt ? Math.floor((now - stock.lastOutboundAt) / 86_400_000) : 999;
+  if (vm.lang === 'zh') {
+    return `${name} 已 ${daysSince} 天无出库，当前库存 ${alert.valueBottles} 瓶；建议加入清货清单或调整陈列位置。`;
+  }
+  return `${name}: no outbound for ${daysSince} days, ${alert.valueBottles} on hand. Consider clearance.`;
 }
 
 export function alertThresholdText(vm: ViewModel, alert: InventoryAlert): string {
@@ -296,38 +329,153 @@ export function summaryBar(vm: ViewModel): { count: number; level: string; p0: b
 }
 
 export function kpiHtml(vm: ViewModel): string {
-  const totalBottles = vm.inventory.totalBottles;
-  const valueFen = vm.inventory.totalCostFen;
-  const outLast30 = vm.entries
-    .filter(entry => entry.kind === 'out' && entry.occurredAt >= Date.now() - 30 * 86_400_000)
-    .reduce((sum, entry) => sum + Math.abs(entry.bottlesDelta), 0);
-  const perDay = outLast30 / 30;
-  const turnover = perDay > 0 ? Math.min(999, Math.round(totalBottles / perDay)) : 0;
-  // 盈亏双口径：持仓浮盈浮亏（未实现）+ 已实现毛利累计（出库收入 − 出库成本）
-  const unrealizedPnl = vm.products.reduce((sum, product) => sum + pnlFen(vm, product), 0);
-  const realizedProfit = vm.entries
-    .filter(entry => entry.kind === 'out')
-    .reduce((sum, entry) => sum + (entry.grossProfitFen ?? 0), 0);
-  // 异常货：断货 / 不足 + 滞销款数
-  const issueCount = vm.products.filter(product => {
-    const status = statusOf(vm, product);
-    return status === 'low' || status === 'slow';
-  }).length;
-  const signCls = (fen: number): string => (fen > 0 ? 'up' : fen < 0 ? 'down' : '');
-  const values: Array<{ key: string; value: string; unit: string; cls?: string }> = [
-    { key: 'totalQty', value: totalBottles.toLocaleString('en-US'), unit: t(vm, 'bottle') },
-    { key: 'stockValue', value: money(valueFen), unit: '' },
-    { key: 'turnover', value: turnover > 0 ? String(turnover) : '—', unit: vm.lang === 'zh' ? '天' : 'd' },
-    { key: 'issueCount', value: String(issueCount), unit: vm.lang === 'zh' ? '款' : 'skus' },
-    { key: 'pnl', value: signedMoney(unrealizedPnl), unit: '', cls: signCls(unrealizedPnl) },
-    { key: 'realizedProfit', value: signedMoney(realizedProfit), unit: '', cls: signCls(realizedProfit) }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayMs = today.getTime();
+  const tomorrowMs = todayMs + 86_400_000;
+
+  // 今日入库瓶数
+  const todayIn = vm.entries
+    .filter(e => e.kind === 'in' && e.occurredAt >= todayMs && e.occurredAt < tomorrowMs)
+    .reduce((s, e) => s + e.bottlesDelta, 0);
+  // 今日出库瓶数
+  const todayOut = vm.entries
+    .filter(e => e.kind === 'out' && e.occurredAt >= todayMs && e.occurredAt < tomorrowMs)
+    .reduce((s, e) => s + Math.abs(e.bottlesDelta), 0);
+  // 待发货订单数
+  const pendingOrders = vm.salesOrders.filter(o => o.status === 'pending').length;
+  // 缺货款数
+  const outCount = vm.products.filter(p => statusOf(vm, p) === 'low').length;
+  // 超储款数
+  const overCount = vm.products.filter(p => statusOf(vm, p) === 'over').length;
+  // 滞销款数
+  const slowCount = vm.products.filter(p => statusOf(vm, p) === 'slow').length;
+  // 盘点差异（最近7天有差异的条目）
+  const varianceCount = vm.entries
+    .filter(e => e.kind === 'stocktake' && e.occurredAt >= Date.now() - 7 * 86_400_000 && e.bottlesDelta !== 0)
+    .length;
+
+  const items: Array<{ key: string; value: string; unit: string; cls?: string; sub?: string }> = [
+    { key: 'kpiTodayIn', value: String(todayIn), unit: t(vm, 'bottle'), cls: 'up' },
+    { key: 'kpiTodayOut', value: String(todayOut), unit: t(vm, 'bottle'), cls: 'down' },
+    { key: 'kpiPending', value: String(pendingOrders), unit: vm.lang === 'zh' ? '单' : 'orders' },
+    { key: 'kpiOutStock', value: String(outCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: outCount > 0 ? 'down' : '' },
+    { key: 'kpiOverStock', value: String(overCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: overCount > 0 ? 'down' : '' },
+    { key: 'kpiSlowStock', value: String(slowCount), unit: vm.lang === 'zh' ? '款' : 'skus', cls: slowCount > 0 ? 'down' : '' },
+    { key: 'kpiVariance', value: String(varianceCount), unit: vm.lang === 'zh' ? '条' : 'entries', cls: varianceCount > 0 ? 'down' : '' }
   ];
-  return values
+
+  return items
     .map(item => `<div class="kpi">
       <label>${t(vm, item.key)}</label>
-      <div class="v ${item.cls ?? ''}">${item.value}${item.unit ? `<small>${item.unit}</small>` : ''}</div>
+      <div class="v ${item.cls ?? ''}">${item.value}<small>${item.unit}</small></div>
     </div>`)
     .join('');
+}
+
+/** 今天最该处理的 3 件事 */
+export function todayTop3Html(vm: ViewModel): string {
+  const actions: Array<{ label: string; detail: string; level: string; alertKey?: string }> = [];
+
+  // 1. P0 预警优先
+  const p0Alerts = activeAlerts(vm).filter(a => a.level === 'P0');
+  for (const alert of p0Alerts.slice(0, 1)) {
+    const product = productById(vm, alert.spiritId);
+    const name = product ? nameOf(product, vm.lang) : alert.spiritId;
+    actions.push({
+      label: vm.lang === 'zh' ? `缺货补货：${name}` : `Restock: ${name}`,
+      detail: alertReason(vm, alert),
+      level: 'P0',
+      alertKey: alert.key
+    });
+  }
+
+  // 2. P1 预警
+  if (actions.length < 3) {
+    const p1Alerts = activeAlerts(vm).filter(a => a.level === 'P1');
+    for (const alert of p1Alerts) {
+      if (actions.length >= 3) break;
+      const product = productById(vm, alert.spiritId);
+      const name = product ? nameOf(product, vm.lang) : alert.spiritId;
+      actions.push({
+        label: vm.lang === 'zh' ? `库存不足：${name}` : `Low stock: ${name}`,
+        detail: alertReason(vm, alert),
+        level: 'P1',
+        alertKey: alert.key
+      });
+    }
+  }
+
+  // 3. 待发货订单
+  if (actions.length < 3) {
+    const pending = vm.salesOrders.filter(o => o.status === 'pending');
+    if (pending.length > 0) {
+      actions.push({
+        label: vm.lang === 'zh' ? `发货：${pending.length} 笔待发货订单` : `Ship ${pending.length} pending orders`,
+        detail: vm.lang === 'zh' ? '及时发货，避免客户投诉' : 'Ship on time to avoid complaints',
+        level: 'P1'
+      });
+    }
+  }
+
+  // 4. 滞销提醒
+  if (actions.length < 3) {
+    const slowAlerts = activeAlerts(vm).filter(a => a.kind === 'slow');
+    if (slowAlerts.length > 0) {
+      const names = slowAlerts.slice(0, 3).map(a => {
+        const p = productById(vm, a.spiritId);
+        return p ? nameOf(p, vm.lang) : a.spiritId;
+      }).join('、');
+      actions.push({
+        label: vm.lang === 'zh' ? `清货：${slowAlerts.length} 款滞销` : `Clear ${slowAlerts.length} stale items`,
+        detail: names,
+        level: 'P2'
+      });
+    }
+  }
+
+  if (actions.length === 0) {
+    return `<div class="today-empty">${vm.lang === 'zh' ? '今日无紧急事项，库存状态良好' : 'No urgent items today. Inventory looks good.'}</div>`;
+  }
+
+  return `<div class="today-top3">
+    <div class="today-head">${vm.lang === 'zh' ? '今天最该处理的 3 件事' : 'Top 3 priorities today'}</div>
+    ${actions.map((a, i) => `
+      <div class="today-item level-${a.level.toLowerCase()}" ${a.alertKey ? `data-alert="${a.alertKey}"` : ''}>
+        <span class="today-num">${i + 1}</span>
+        <div class="today-content">
+          <div class="today-label">${esc(a.label)}</div>
+          <div class="today-detail">${esc(a.detail)}</div>
+        </div>
+      </div>
+    `).join('')}
+  </div>`;
+}
+
+/** 实际可售库存 = 账面库存 - 订单预留 - 待发货 */
+export function sellableStockHtml(vm: ViewModel): string {
+  const totalBottles = vm.inventory.totalBottles;
+  // 待发货订单占用的库存
+  const pendingBottles = vm.salesOrders
+    .filter(o => o.status === 'pending')
+    .reduce((s, o) => {
+      const p = productById(vm, o.spiritId);
+      return s + o.cases * (p?.bottlesPerCase ?? 6) + o.bottles;
+    }, 0);
+  // 已发货但可能退货的（简化：只算 pending）
+  const reservedBottles = pendingBottles;
+  const sellable = totalBottles - reservedBottles;
+
+  return `<div class="sellable-stock">
+    <div class="sellable-title">${vm.lang === 'zh' ? '实际可售库存' : 'Sellable Stock'}</div>
+    <div class="sellable-formula">
+      <div class="sellable-item"><span class="num">${totalBottles.toLocaleString()}</span><span class="lbl">${vm.lang === 'zh' ? '账面库存' : 'On Hand'}</span></div>
+      <span class="sellable-op">−</span>
+      <div class="sellable-item"><span class="num">${reservedBottles.toLocaleString()}</span><span class="lbl">${vm.lang === 'zh' ? '订单预留' : 'Reserved'}</span></div>
+      <span class="sellable-op">=</span>
+      <div class="sellable-item highlight"><span class="num">${sellable.toLocaleString()}</span><span class="lbl">${vm.lang === 'zh' ? '实际可售' : 'Sellable'}</span></div>
+    </div>
+  </div>`;
 }
 
 export function stockCardHtml(vm: ViewModel, product: Product): string {
@@ -573,7 +721,14 @@ export function favHtml(vm: ViewModel): string {
 
 export function policyHtml(vm: ViewModel): string {
   return ['1', '2', '3']
-    .map(index => `<div>${t(vm, `policy${index}`)}<span>${t(vm, `policy${index}meta`)}</span></div>`)
+    .map(index => `<div class="policy-item" data-policy="${index}">
+      <div class="policy-title">${t(vm, `policy${index}`)}</div>
+      <div class="policy-meta">${t(vm, `policy${index}meta`)}</div>
+      <div class="policy-detail" hidden>
+        <pre class="policy-source">${t(vm, `policy${index}source`)}</pre>
+        <span class="policy-demo-tag">${vm.lang === 'zh' ? '演示数据' : 'DEMO DATA'}</span>
+      </div>
+    </div>`)
     .join('');
 }
 
@@ -660,6 +815,62 @@ export function reportHtml(vm: ViewModel, rows: readonly import('../domain/repor
     })
     .join('');
   return `<table class="rep-table">${header}<tbody>${body}</tbody></table>`;
+}
+
+/** 库存经营指标 */
+export function reportMetricsHtml(vm: ViewModel): string {
+  const totalBottles = vm.inventory.totalBottles;
+  const outLast30 = vm.entries
+    .filter(e => e.kind === 'out' && e.occurredAt >= Date.now() - 30 * 86_400_000)
+    .reduce((s, e) => s + Math.abs(e.bottlesDelta), 0);
+  const perDay = outLast30 / 30;
+  const turnoverDays = perDay > 0 ? Math.round(totalBottles / perDay) : 0;
+
+  // 库龄分布
+  const now = Date.now();
+  const age30 = vm.products.filter(p => {
+    const stock = stockOf(vm, p.id);
+    return stock.totalBottles > 0 && stock.lastOutboundAt && now - stock.lastOutboundAt < 30 * 86_400_000;
+  }).length;
+  const age90 = vm.products.filter(p => {
+    const stock = stockOf(vm, p.id);
+    return stock.totalBottles > 0 && stock.lastOutboundAt && now - stock.lastOutboundAt >= 30 * 86_400_000 && now - stock.lastOutboundAt < 90 * 86_400_000;
+  }).length;
+  const age180 = vm.products.filter(p => {
+    const stock = stockOf(vm, p.id);
+    return stock.totalBottles > 0 && stock.lastOutboundAt && now - stock.lastOutboundAt >= 90 * 86_400_000 && now - stock.lastOutboundAt < 180 * 86_400_000;
+  }).length;
+  const age180plus = vm.products.filter(p => {
+    const stock = stockOf(vm, p.id);
+    return stock.totalBottles > 0 && (!stock.lastOutboundAt || now - stock.lastOutboundAt >= 180 * 86_400_000);
+  }).length;
+
+  // 滞销数量
+  const slowCount = vm.products.filter(p => statusOf(vm, p) === 'slow').length;
+  // 缺货次数（近30天）
+  const outCount = vm.alerts.filter(a => a.kind === 'out' && a.createdAt >= now - 30 * 86_400_000).length;
+  // 盘点差异率
+  const stocktakeEntries = vm.entries.filter(e => e.kind === 'stocktake' && e.occurredAt >= now - 30 * 86_400_000);
+  const varianceEntries = stocktakeEntries.filter(e => e.bottlesDelta !== 0);
+  const varianceRate = stocktakeEntries.length > 0 ? Math.round(varianceEntries.length / stocktakeEntries.length * 100) : 0;
+
+  const metrics = [
+    { label: vm.lang === 'zh' ? '库存周转天数' : 'Turnover Days', value: turnoverDays > 0 ? `${turnoverDays}` : '—', unit: vm.lang === 'zh' ? '天' : 'd' },
+    { label: vm.lang === 'zh' ? '库龄 <30天' : 'Age <30d', value: String(age30), unit: vm.lang === 'zh' ? '款' : 'skus' },
+    { label: vm.lang === 'zh' ? '库龄 30-90天' : 'Age 30-90d', value: String(age90), unit: vm.lang === 'zh' ? '款' : 'skus' },
+    { label: vm.lang === 'zh' ? '库龄 90-180天' : 'Age 90-180d', value: String(age180), unit: vm.lang === 'zh' ? '款' : 'skus' },
+    { label: vm.lang === 'zh' ? '库龄 >180天' : 'Age >180d', value: String(age180plus), unit: vm.lang === 'zh' ? '款' : 'skus' },
+    { label: vm.lang === 'zh' ? '滞销数量' : 'Stale Items', value: String(slowCount), unit: vm.lang === 'zh' ? '款' : 'skus' },
+    { label: vm.lang === 'zh' ? '近30天缺货' : 'Out of Stock (30d)', value: String(outCount), unit: vm.lang === 'zh' ? '次' : 'times' },
+    { label: vm.lang === 'zh' ? '盘点差异率' : 'Variance Rate', value: `${varianceRate}%`, unit: '' }
+  ];
+
+  return `<div class="metrics-grid">
+    <div class="metrics-title">${vm.lang === 'zh' ? '库存经营指标' : 'Inventory Metrics'}</div>
+    <div class="metrics-items">
+      ${metrics.map(m => `<div class="metric-item"><label>${m.label}</label><div class="v">${m.value}<small>${m.unit}</small></div></div>`).join('')}
+    </div>
+  </div>`;
 }
 
 export function customerHtml(vm: ViewModel): string {
@@ -869,10 +1080,13 @@ export function alertListRowHtml(vm: ViewModel, alert: InventoryAlert): string {
     ? t(vm, 'ruleIgnored')
     : t(vm, 'ruleOpen');
   const actions = alert.status === 'open'
-    ? `<button class="btn-ghost sm" data-alert-act="handle" data-alert="${alert.key}">${t(vm, 'ruleHandle')}</button>
+    ? `<button class="btn-ghost sm" data-alert-act="transfer" data-alert="${alert.key}">${t(vm, 'alertTransfer')}</button>
+       <button class="btn-ghost sm" data-alert-act="restock" data-alert="${alert.key}">${t(vm, 'alertRestock')}</button>
+       <button class="btn-ghost sm" data-alert-act="clearance" data-alert="${alert.key}">${t(vm, 'alertClearance')}</button>
+       <button class="btn-ghost sm" data-alert-act="threshold" data-alert="${alert.key}">${t(vm, 'alertThreshold')}</button>
        <button class="btn-danger sm" data-alert-act="ignore" data-alert="${alert.key}">${t(vm, 'ruleIgnore')}</button>`
     : '';
-  const handleNote = handle?.note ? `<div class="dim" style="margin-top:4px;font-size:11px">${esc(handle.handledBy)} · ${shortDate(vm, handle.handledAt)}: ${esc(handle.note)}</div>` : '';
+  const handleNote = handle ? `<div class="dim" style="margin-top:4px;font-size:11px">${esc(handle.handledBy)} · ${shortDate(vm, handle.handledAt)}: ${esc(handle.note ?? handle.action)}</div>` : '';
   return `
     <div class="alert-row" data-alert="${alert.key}">
       <div class="alert-row-head">
