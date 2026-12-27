@@ -87,7 +87,7 @@ test('手机记一笔位于单行导航上方且不遮挡菜单', async ({ page 
   await expect(page.locator('#recordSheet')).toHaveClass(/on/);
 });
 
-test('库存搜索会筛选真实商品', async ({ page }) => {
+test('库存与顶部搜索同步筛选真实商品', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);
   const product = state.products[0];
@@ -95,6 +95,15 @@ test('库存搜索会筛选真实商品', async ({ page }) => {
   await page.locator('#stockSearch').fill(product.nameZh);
   await expect(page.locator('#tableBody tr')).toHaveCount(1);
   await expect(page.locator('#tableBody')).toContainText(product.nameZh);
+  await expect(page.locator('#topSearch')).toHaveValue(product.nameZh);
+  await expect(page.locator('#mktSearch')).toHaveValue(product.nameZh);
+
+  await page.locator('#topSearch').fill('不存在的酒品XYZ');
+  await expect(page.locator('#stockSearch')).toHaveValue('不存在的酒品XYZ');
+  await expect(page.locator('#tableBody tr')).toHaveCount(0);
+
+  await page.locator('#topSearch').fill('');
+  await expect(page.locator('#tableBody tr')).toHaveCount(50);
 });
 
 test('入库单新建商品后自动选中、提交真实流水并刷新保留', async ({ page }) => {
@@ -285,7 +294,7 @@ test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
   ]);
 });
 
-test('非老板盘点可查看审批内容，经老板批准后执行并保留双方日志', async ({ page }) => {
+test('非老板提交盘点申请，老板在审批中心批准后写入库存', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);
   const product = state.products[0];
@@ -298,28 +307,44 @@ test('非老板盘点可查看审批内容，经老板批准后执行并保留�
   await page.locator('#recBottle').fill('0');
   await page.locator('#recSubmit').click();
 
-  await expect(page.locator('#approvalMask')).toBeVisible();
-  await expect(page.locator('#approvalContent')).toContainText(product.nameZh);
-  await expect(page.locator('#approvalContent')).toContainText('6 瓶');
-  await expect(page.locator('#approvalContent')).toContainText('销售');
-  await expect(page.locator('#approvalApprove')).toBeHidden();
-  await expect(page.locator('#approvalReject')).toBeHidden();
   await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
-  await expect(page.locator('#backdrop')).not.toHaveClass(/on/);
-  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+  await expect(page.locator('#toast')).toContainText('申请已提交');
+  let after = await snapshot(page);
+  expect(after.entries).toHaveLength(state.entries.length);
+  expect(after.approvalRequests).toHaveLength(1);
+  expect(after.approvalRequests[0]).toMatchObject({
+    kind: 'check',
+    applicantRole: 'sales',
+    status: 'pending',
+    spiritId: product.id
+  });
+
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('#approvalList')).toContainText('待审批');
+  await expect(page.locator('#approvalList')).toContainText(product.nameZh);
+  await expect(page.locator('#approvalList')).toContainText('销售');
+  await expect(page.locator('#approvalList')).toContainText('6 瓶');
+  await expect(page.locator('[data-ap-act="approve"]')).toHaveCount(0);
+  await expect(page.locator('[data-ap-act="reject"]')).toHaveCount(0);
 
   await page.locator('#roleSelect').selectOption('boss');
-  await expect(page.locator('#approvalApprove')).toBeVisible();
-  await page.locator('#approvalApprove').click();
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('[data-ap-act="approve"]')).toBeVisible();
+  await page.locator('[data-ap-act="approve"]').click();
 
-  await expect(page.locator('#approvalMask')).toBeHidden();
-  expect((await snapshot(page)).entries).toHaveLength(state.entries.length + 1);
-  await page.locator('#logBtn').click();
-  await expect(page.locator('#logBody')).toContainText('销售');
-  await expect(page.locator('#logBody')).toContainText('老板');
+  await expect(page.locator('#toast')).toContainText('已批准并执行');
+  after = await snapshot(page);
+  expect(after.entries).toHaveLength(state.entries.length + 1);
+  expect(after.approvalRequests[0].status).toBe('approved');
+
+  // 申请人登录后能看到处理结果
+  await page.locator('#roleSelect').selectOption('sales');
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('#toast')).toContainText('1 条申请已有处理结果');
+  await expect(page.locator('#approvalList')).toContainText('已批准');
 });
 
-test('审批拒绝和关闭均不修改库存且页面可继续操作', async ({ page }) => {
+test('审批拒绝不修改库存，并通知申请人', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);
   const product = state.products[0];
@@ -331,29 +356,30 @@ test('审批拒绝和关闭均不修改库存且页面可继续操作', async ({
   await page.locator('#recCase').fill('0');
   await page.locator('#recBottle').fill('1');
   await page.locator('#recSubmit').click();
-  await expect(page.locator('#approvalMask')).toBeVisible();
-  await expect(page.locator('#approvalContent')).toContainText('破损出库');
+  await expect(page.locator('#toast')).toContainText('申请已提交');
+  let after = await snapshot(page);
+  expect(after.entries).toHaveLength(state.entries.length);
+  expect(after.approvalRequests[0]).toMatchObject({ kind: 'damage', status: 'pending' });
+
   await page.locator('#roleSelect').selectOption('boss');
-  await page.locator('#approvalReject').click();
-  await expect(page.locator('#approvalMask')).toBeHidden();
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('#approvalList')).toContainText('破损出库');
+  await page.locator('[data-ap-act="reject"]').click();
   await expect(page.locator('#toast')).toContainText('库存未修改');
-  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+  after = await snapshot(page);
+  expect(after.entries).toHaveLength(state.entries.length);
+  expect(after.approvalRequests[0].status).toBe('rejected');
 
-  await page.locator('#roleSelect').selectOption('sales');
-  await page.locator('#fabRecord').click();
-  await page.locator('#recType [data-rt="supplier-return"]').click();
-  await page.locator('#recSpirit').selectOption(product.id);
-  await page.locator('#recCase').fill('0');
-  await page.locator('#recBottle').fill('1');
-  await page.locator('#recSubmit').click();
-  await expect(page.locator('#approvalContent')).toContainText('供应商退货');
-  await page.locator('#approvalClose').click();
-  await expect(page.locator('#approvalMask')).toBeHidden();
-  await expect(page.locator('#backdrop')).not.toHaveClass(/on/);
-  expect((await snapshot(page)).entries).toHaveLength(state.entries.length);
+  await page.locator('#roleSelect').selectOption('warehouse');
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('#toast')).toContainText('1 条申请已有处理结果');
+  await expect(page.locator('#approvalList')).toContainText('已拒绝');
 
+  // 页面可继续操作
+  await page.locator('.tab[data-view="stock"]').click();
   await page.locator('#fabRecord').click();
   await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  await page.locator('[data-close="recordSheet"]').click();
 });
 
 test('预警处理后进入历史记录', async ({ page }) => {
@@ -386,7 +412,7 @@ test('预警动作生成真实调拨、补货单、清货清单并保存安全�
   for (let i = 0; i < 10 && !target; i++) {
     const row = rows.nth(i);
     if ((await row.count()) === 0) break;
-    const productName = await row.locator('b').first().innerText();
+    const productName = ((await row.locator('b').first().textContent()) ?? '').trim();
     const product = before.products.find((item: any) => item.nameZh === productName);
     if (!product) continue;
     const source = ['warehouse', 'store', 'consignment']
@@ -427,15 +453,16 @@ test('预警动作生成真实调拨、补货单、清货清单并保存安全�
   expect(afterRestock.restockOrders[0].orderNo).toMatch(/^RO/);
   await expect(page.locator('#alertRecords')).toContainText('补货单');
 
-  // 加入清货清单
-  await page.locator('#alertBody .alert-row [data-alert-act="clearance"]').first().click();
+  // 加入清货清单（只对仍有库存的预警展示入口）
+  await page.locator('#alertBody [data-alert-act="clearance"]').first().click();
   const afterClearance = await snapshot(page);
   expect(afterClearance.clearanceItems).toHaveLength(1);
+  expect(afterClearance.clearanceItems[0].bottles).toBeGreaterThan(0);
   await expect(page.locator('#alertRecords')).toContainText('清货清单');
 
   // 修改阈值：打开对应商品设置并保存
   const thresholdRow = page.locator('#alertBody .alert-row').first();
-  const thresholdName = await thresholdRow.locator('b').first().innerText();
+  const thresholdName = ((await thresholdRow.locator('b').first().textContent()) ?? '').trim();
   await thresholdRow.locator('[data-alert-act="threshold"]').click();
   await expect(page.locator('#thresholdMask')).toBeVisible();
   await expect(page.locator('#thresholdProduct')).toHaveText(thresholdName);
@@ -445,6 +472,96 @@ test('预警动作生成真实调拨、补货单、清货清单并保存安全�
   const afterThreshold = await snapshot(page);
   const updated = afterThreshold.products.find((item: any) => item.nameZh === thresholdName);
   expect(updated.safetyStockBottles).toBe(99);
+});
+
+test('单据中心支持补货到货、取消和清货出库、移除', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="alert"]').click();
+  const restockBtn = page.locator('#alertBody [data-alert-act="restock"]').first();
+  await expect(restockBtn).toBeVisible();
+  await restockBtn.click();
+  let state = await snapshot(page);
+  expect(state.restockOrders).toHaveLength(1);
+  const orderNo = state.restockOrders[0].orderNo;
+  const orderProduct = state.restockOrders[0].spiritId;
+
+  await page.locator('.tab[data-view="restock"]').click();
+  await expect(page.locator('#view-restock')).toBeVisible();
+  await expect(page.locator('#restockList')).toContainText(orderNo);
+  await expect(page.locator('#restockList')).toContainText('待补货');
+  await expect(page.locator('#restockList')).toContainText('确认到货');
+  await page.locator('[data-ro-act="receive"]').first().click();
+  await expect(page.locator('#toast')).toContainText('入库');
+  state = await snapshot(page);
+  expect(state.restockOrders[0].status).toBe('received');
+  expect(state.entries.some((entry: any) => entry.spiritId === orderProduct && entry.kind === 'in')).toBe(true);
+
+  // 第二张补货单可取消，且不写库存
+  await page.locator('.tab[data-view="alert"]').click();
+  await page.locator('#alertBody [data-alert-act="restock"]').first().click();
+  state = await snapshot(page);
+  expect(state.restockOrders).toHaveLength(2);
+  const entriesBeforeCancel = state.entries.length;
+  await page.locator('.tab[data-view="restock"]').click();
+  await page.locator('[data-ro-act="cancel"]').first().click();
+  await expect(page.locator('#toast')).toContainText('已取消补货');
+  state = await snapshot(page);
+  expect(state.restockOrders.filter((order: any) => order.status === 'cancelled')).toHaveLength(1);
+  expect(state.entries).toHaveLength(entriesBeforeCancel);
+
+  // 清货：生成真实已发货销售单
+  await page.locator('.tab[data-view="alert"]').click();
+  await page.locator('#alertBody [data-alert-act="clearance"]').first().click();
+  state = await snapshot(page);
+  expect(state.clearanceItems[0].status).toBe('pending');
+  await page.locator('.tab[data-view="restock"]').click();
+  await page.locator('#docSeg [data-doc="clearance"]').click();
+  await expect(page.locator('#view-clearance')).toBeVisible();
+  await expect(page.locator('#clearanceList')).toContainText('待清货');
+  await page.locator('[data-cl-act="sell"]').first().click();
+  await expect(page.locator('#toast')).toContainText('已生成清货销售单');
+  state = await snapshot(page);
+  expect(state.clearanceItems[0].status).toBe('sold');
+  const clearanceOrder = state.salesOrders.find((order: any) => order.id === state.clearanceItems[0].salesOrderId);
+  expect(clearanceOrder.status).toBe('shipped');
+  expect(clearanceOrder.revenueFen).toBeGreaterThan(0);
+
+  // 另一条清货记录可移除
+  await page.locator('.tab[data-view="alert"]').click();
+  await page.locator('#alertBody [data-alert-act="clearance"]').first().click();
+  state = await snapshot(page);
+  const pendingItem = state.clearanceItems.find((item: any) => item.status === 'pending');
+  expect(pendingItem).toBeTruthy();
+  await page.locator('.tab[data-view="restock"]').click();
+  await page.locator('#docSeg [data-doc="clearance"]').click();
+  await page.locator(`[data-cl="${pendingItem.id}"] [data-cl-act="remove"]`).click();
+  await expect(page.locator('#toast')).toContainText('已从清货清单移除');
+  state = await snapshot(page);
+  expect(state.clearanceItems.find((item: any) => item.id === pendingItem.id).status).toBe('removed');
+});
+
+test('零库存预警不显示清货入口，只保留补货', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="alert"]').click();
+  const rows = page.locator('#alertBody .alert-row');
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(0);
+  const state = await snapshot(page);
+  const totalOf = (spiritId: string) => state.entries
+    .filter((entry: any) => entry.spiritId === spiritId && entry.warehouse !== 'transit')
+    .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+  let checked = 0;
+  for (let index = 0; index < Math.min(count, 15); index++) {
+    const row = rows.nth(index);
+    const key = await row.getAttribute('data-alert');
+    if (!key) continue;
+    const spiritId = key.split(':')[0] ?? '';
+    if (totalOf(spiritId) > 0) continue;
+    await expect(row.locator('[data-alert-act="clearance"]')).toHaveCount(0);
+    await expect(row.locator('[data-alert-act="restock"]')).toHaveCount(1);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(0);
 });
 
 test('新建销售单必须选择客户酒品仓库数量单价并生成唯一编号', async ({ page }) => {

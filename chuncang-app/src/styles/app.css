@@ -503,10 +503,10 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
 /* 空状态 */
 .empty{padding:40px 20px;text-align:center;color:var(--dim);font-size:13px}
 
-/* 电脑端 8 按钮 tabbar 网格 */
+/* 电脑端 tabbar：按可用宽度自动铺满一行 */
 @media(min-width:768px){
-  .tabbar{display:grid;grid-template-columns:repeat(8,1fr);overflow:visible;padding:0 16px}
-  .tabbar .tab{padding:8px 4px;font-size:11px}
+  .tabbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));overflow:visible;padding:0 16px}
+  .tabbar .tab{padding:8px 2px;font-size:10.5px}
 }
 
 /* 电脑端新页面卡片宽度 */
@@ -568,6 +568,22 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
 .alert-records{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
 .alert-records h3{font-size:14px;margin:12px 0 8px}
 .alert-record{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}
+
+/* ===== 审批中心 / 单据中心 ===== */
+.doc-section{font-size:12px;color:var(--dim);margin:16px 16px 6px;letter-spacing:.08em}
+.doc-card{margin:8px 16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-card-b)}
+.doc-head{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.doc-head b{font-weight:600}
+.doc-head .dim{margin-left:auto;font-size:11px}
+.doc-line{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
+.doc-line b{color:var(--ink);font-weight:500}
+.doc-result{margin-top:8px;padding:6px 8px;border-radius:6px;font-size:11.5px;background:var(--bg3);color:var(--muted)}
+.doc-result.approved{color:#1d7a3a;background:#d7f0dc}
+.doc-result.rejected{color:#a23b3b;background:#ffe5e2}
+.doc-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.st-pending{background:rgba(201,162,84,.18);color:var(--gold)}
+.st-approved,.st-received,.st-sold{background:#d7f0dc;color:#1d7a3a}
+.st-rejected,.st-cancelled,.st-removed{background:#ffe5e2;color:#a23b3b}
 .compare-table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}
 .compare-table th,.compare-table td{padding:10px;border:1px solid var(--line);text-align:left;vertical-align:top}
 .compare-table th:first-child,.compare-table td:first-child{position:sticky;left:0;background:var(--bg);font-weight:600}

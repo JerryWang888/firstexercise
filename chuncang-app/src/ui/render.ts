@@ -1101,10 +1101,11 @@ export function alertListRowHtml(vm: ViewModel, alert: InventoryAlert): string {
     : alert.status === 'ignored'
     ? t(vm, 'ruleIgnored')
     : t(vm, 'ruleOpen');
+  const hasStock = stockOf(vm, alert.spiritId).totalBottles > 0;
   const actions = alert.status === 'open'
     ? `<button class="btn-ghost sm" data-alert-act="transfer" data-alert="${alert.key}">${t(vm, 'alertTransfer')}</button>
        <button class="btn-ghost sm" data-alert-act="restock" data-alert="${alert.key}">${t(vm, 'alertRestock')}</button>
-       <button class="btn-ghost sm" data-alert-act="clearance" data-alert="${alert.key}">${t(vm, 'alertClearance')}</button>
+       ${hasStock ? `<button class="btn-ghost sm" data-alert-act="clearance" data-alert="${alert.key}">${t(vm, 'alertClearance')}</button>` : ''}
        <button class="btn-ghost sm" data-alert-act="threshold" data-alert="${alert.key}">${t(vm, 'alertThreshold')}</button>
        <button class="btn-danger sm" data-alert-act="ignore" data-alert="${alert.key}">${t(vm, 'ruleIgnore')}</button>`
     : '';

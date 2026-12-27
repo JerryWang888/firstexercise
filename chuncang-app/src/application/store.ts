@@ -1,9 +1,11 @@
 import { evaluateInventoryAlerts, sortAlerts, type AlertStatus, type InventoryAlert } from '../domain/alerts';
 import { projectInventory } from '../domain/inventory-projector';
-import { resolveReverseMode, reverseEntry, redeemGiftCard as buildGiftRedemption } from '../domain/inventory-commands';
+import { resolveReverseMode, reverseEntry, issueStock, receiveStock, redeemGiftCard as buildGiftRedemption } from '../domain/inventory-commands';
 import type {
   AlertHandle,
   AlertRule,
+  ApprovalRequest,
+  ApprovalStatus,
   ClearanceItem,
   Clock,
   Customer,
@@ -16,7 +18,8 @@ import type {
   SellableWarehouse,
   StocktakeLine,
   StocktakeTask,
-  StoreAlertConfig
+  StoreAlertConfig,
+  UserRole
 } from '../domain/models';
 import { buildSeedLedger } from '../data/demo-ledger';
 import { demoProducts, demoCustomers, demoSalesOrders, demoGiftCards } from '../data/demo';
@@ -41,6 +44,7 @@ export interface AppState {
   giftCards: GiftCard[];
   restockOrders: RestockOrder[];
   clearanceItems: ClearanceItem[];
+  approvalRequests: ApprovalRequest[];
   stocktakeTasks: StocktakeTask[];
   stocktakeLines: StocktakeLine[];
   /** 门店级预警规则覆盖 */
@@ -85,7 +89,7 @@ function seed(now: number): AppState {
   const salesOrders = demoSalesOrders(products, customers, entries, now);
   const giftCards = demoGiftCards(products, entries, now);
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     products,
     entries,
     customers,
@@ -93,6 +97,7 @@ function seed(now: number): AppState {
     giftCards,
     restockOrders: [],
     clearanceItems: [],
+    approvalRequests: [],
     stocktakeTasks: [],
     stocktakeLines: [],
     alertConfigs: [],
@@ -109,7 +114,7 @@ function isValidState(value: unknown): value is AppState {
   if (!value || typeof value !== 'object') return false;
   const state = value as Partial<AppState>;
   return (
-    state.schemaVersion === 6 &&
+    (state.schemaVersion === 6 || state.schemaVersion === 7) &&
     Array.isArray(state.products) &&
     Array.isArray(state.entries) &&
     Array.isArray(state.customers) &&
@@ -143,10 +148,19 @@ export class Store {
       if (isValidState(parsed)) {
         return {
           ...parsed,
+          schemaVersion: 7,
           p0Seen: parsed.p0Seen ?? {},
           demandBottles: parsed.demandBottles ?? {},
-          restockOrders: parsed.restockOrders ?? [],
-          clearanceItems: parsed.clearanceItems ?? []
+          restockOrders: (parsed.restockOrders ?? []).map(order => ({
+            ...order,
+            status: order.status ?? 'pending'
+          })),
+          clearanceItems: (parsed.clearanceItems ?? []).map(item => ({
+            ...item,
+            warehouse: item.warehouse ?? 'warehouse',
+            status: item.status ?? 'pending'
+          })),
+          approvalRequests: parsed.approvalRequests ?? []
         };
       }
     } catch {
@@ -313,13 +327,158 @@ export class Store {
     return order;
   }
 
-  addClearanceItem(data: Omit<ClearanceItem, 'id' | 'createdAt'>): ClearanceItem {
-    const existing = this.state.clearanceItems.find(item => item.alertKey === data.alertKey);
+  addClearanceItem(data: Omit<ClearanceItem, 'id' | 'createdAt' | 'status'>): ClearanceItem {
+    const existing = this.state.clearanceItems.find(item => item.alertKey === data.alertKey && item.status === 'pending');
     if (existing) return existing;
-    const item: ClearanceItem = { ...data, id: `cl${this.nextId()}`, createdAt: this.clock.now() };
+    const item: ClearanceItem = { ...data, id: `cl${this.nextId()}`, status: 'pending', createdAt: this.clock.now() };
     this.state.clearanceItems = [...this.state.clearanceItems, item];
     this.emit();
     return item;
+  }
+
+  // ===== 审批中心 =====
+
+  submitApproval(data: Omit<ApprovalRequest, 'id' | 'status' | 'createdAt' | 'applicantSeen'>): ApprovalRequest {
+    const request: ApprovalRequest = {
+      ...data,
+      id: `ap${this.nextId()}`,
+      status: 'pending',
+      createdAt: this.clock.now(),
+      applicantSeen: true
+    };
+    this.state.approvalRequests = [...this.state.approvalRequests, request];
+    this.emit();
+    return request;
+  }
+
+  decideApproval(
+    id: string,
+    decision: Exclude<ApprovalStatus, 'pending'>,
+    decidedBy: UserRole,
+    remark?: string
+  ): ApprovalRequest {
+    const request = this.state.approvalRequests.find(item => item.id === id);
+    if (!request) throw new Error('APPROVAL_NOT_FOUND');
+    if (request.status !== 'pending') throw new Error('APPROVAL_NOT_PENDING');
+    const decided: ApprovalRequest = {
+      ...request,
+      status: decision,
+      decidedAt: this.clock.now(),
+      decidedBy,
+      ...(remark ? { remark } : {}),
+      applicantSeen: false
+    };
+    this.state.approvalRequests = this.state.approvalRequests.map(item => (item.id === id ? decided : item));
+    this.emit();
+    return decided;
+  }
+
+  markApprovalsSeen(role: UserRole): void {
+    let changed = false;
+    this.state.approvalRequests = this.state.approvalRequests.map(item => {
+      if (item.applicantRole === role && item.status !== 'pending' && !item.applicantSeen) {
+        changed = true;
+        return { ...item, applicantSeen: true };
+      }
+      return item;
+    });
+    if (changed) this.emit();
+  }
+
+  // ===== 补货单后续 =====
+
+  receiveRestockOrder(id: string): LedgerEntry[] {
+    const order = this.state.restockOrders.find(item => item.id === id);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (order.status !== 'pending') throw new Error('ORDER_NOT_PENDING');
+    const product = this.state.products.find(item => item.id === order.spiritId);
+    if (!product) throw new Error('PRODUCT_NOT_FOUND');
+    const average = this.inventory().spirits[product.id]?.averageCostFen ?? 0;
+    const result = receiveStock(
+      this.inventory(),
+      product,
+      {
+        warehouse: order.warehouse,
+        cases: 0,
+        bottles: order.bottles,
+        unitCostFen: average > 0 ? average : product.referencePriceFen,
+        ...(order.note ? { note: order.note } : {})
+      },
+      { now: this.clock.now(), nextId: () => this.nextId() }
+    );
+    if (!result.ok) throw new Error(result.error.code);
+    this.commit(result.value);
+    this.state.restockOrders = this.state.restockOrders.map(item =>
+      item.id === id ? { ...item, status: 'received', receivedAt: this.clock.now() } : item
+    );
+    this.emit();
+    return result.value;
+  }
+
+  cancelRestockOrder(id: string): void {
+    const order = this.state.restockOrders.find(item => item.id === id);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (order.status !== 'pending') throw new Error('ORDER_NOT_PENDING');
+    this.state.restockOrders = this.state.restockOrders.map(item =>
+      item.id === id ? { ...item, status: 'cancelled', cancelledAt: this.clock.now() } : item
+    );
+    this.emit();
+  }
+
+  // ===== 清货清单后续 =====
+
+  removeClearanceItem(id: string): void {
+    const item = this.state.clearanceItems.find(entry => entry.id === id);
+    if (!item) throw new Error('ITEM_NOT_FOUND');
+    if (item.status !== 'pending') throw new Error('ITEM_NOT_PENDING');
+    this.state.clearanceItems = this.state.clearanceItems.map(entry =>
+      entry.id === id ? { ...entry, status: 'removed', removedAt: this.clock.now() } : entry
+    );
+    this.emit();
+  }
+
+  sellClearanceItem(id: string, unitPriceFen?: number): { order: SalesOrder; entries: LedgerEntry[] } {
+    const item = this.state.clearanceItems.find(entry => entry.id === id);
+    if (!item) throw new Error('ITEM_NOT_FOUND');
+    if (item.status !== 'pending') throw new Error('ITEM_NOT_PENDING');
+    const product = this.state.products.find(entry => entry.id === item.spiritId);
+    if (!product) throw new Error('PRODUCT_NOT_FOUND');
+    const inventory = this.inventory();
+    const stock = inventory.spirits[product.id];
+    const warehouses: SellableWarehouse[] = ['store', 'warehouse', 'consignment'];
+    const fallback = warehouses.reduce(
+      (best, warehouse) => ((stock?.byWarehouse[warehouse] ?? 0) > (stock?.byWarehouse[best] ?? 0) ? warehouse : best),
+      warehouses[0]!
+    );
+    const warehouse = (stock?.byWarehouse[item.warehouse] ?? 0) > 0 ? item.warehouse : fallback;
+    const available = stock?.byWarehouse[warehouse] ?? 0;
+    const bottles = Math.min(item.bottles, available);
+    if (bottles <= 0) throw new Error('INSUFFICIENT_STOCK');
+    const price = unitPriceFen ?? product.referencePriceFen;
+    const result = issueStock(
+      inventory,
+      product,
+      { warehouse, cases: 0, bottles, unitPriceFen: price, note: '清货销售' },
+      { now: this.clock.now(), nextId: () => this.nextId() }
+    );
+    if (!result.ok) throw new Error(result.error.code);
+    const order = this.addSalesOrder({
+      spiritId: product.id,
+      warehouse,
+      averageCostFenAtOrder: stock?.averageCostFen ?? product.referencePriceFen,
+      cases: 0,
+      bottles,
+      unitPriceFen: price,
+      note: '清货销售'
+    });
+    this.shipSalesOrder(order.id, result.value);
+    this.state.clearanceItems = this.state.clearanceItems.map(entry =>
+      entry.id === id
+        ? { ...entry, status: 'sold', soldAt: this.clock.now(), salesOrderId: order.id, soldBottles: bottles }
+        : entry
+    );
+    this.emit();
+    return { order, entries: result.value };
   }
 
   /** 设置门店级预警规则覆盖 */

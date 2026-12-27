@@ -7,7 +7,7 @@ import { marketSeries } from './data/market';
 import { adjustStock, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
 import { projectReport, startOfDay, startOfMonth, startOfYear, endOfDay, endOfMonth, endOfYear } from './domain/report-projector';
 import { yuanToFen } from './domain/money';
-import type { Category, LedgerEntry, Product, SellableWarehouse, WarehouseId } from './domain/models';
+import type { ApprovalRequest, Category, LedgerEntry, Product, SellableWarehouse, UserRole, WarehouseId } from './domain/models';
 import {
   activeAlerts,
   alertCardHtml,
@@ -53,7 +53,7 @@ import {
   type ViewModel
 } from './ui/render';
 
-type View = 'stock' | 'alert' | 'market' | 'sales' | 'report' | 'customer' | 'gift' | 'ledgers' | 'stocktake';
+type View = 'stock' | 'alert' | 'market' | 'sales' | 'report' | 'customer' | 'gift' | 'ledgers' | 'stocktake' | 'approval' | 'restock' | 'clearance';
 type RecType = 'in' | 'out' | 'move' | 'check' | 'return' | 'exchange' | 'damage' | 'supplier-return' | 'internal';
 type Filter = 'all' | StockStatus;
 
@@ -515,6 +515,9 @@ function renderAll(): void {
   renderAlerts(model);
   renderAlertRules(model);
   renderAlertRecords();
+  renderApprovals(model);
+  renderRestock(model);
+  renderClearance(model);
   renderMarket(model);
   renderSales(model);
   renderReport(model);
@@ -626,41 +629,147 @@ function renderAlertRecords(): void {
   const model = vm();
   const snapshot = store.snapshot;
   const blocks: string[] = [];
+  const pendingRestock = snapshot.restockOrders.filter(order => order.status === 'pending').length;
+  const pendingClearance = snapshot.clearanceItems.filter(item => item.status === 'pending').length;
   if (snapshot.restockOrders.length > 0) {
-    const rows = snapshot.restockOrders
-      .slice()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map(order => {
-        const product = productById(model, order.spiritId);
-        const name = product ? nameOf(product, model.lang) : order.spiritId;
-        return `<div class="alert-record">
-          <span>${esc(order.orderNo)} · ${esc(name)}</span>
-          <span>${warehouseNameOf(model, order.warehouse)} · ${order.bottles} ${t(model, 'bottle')}</span>
-          <span class="dim">${shortDate(model, order.createdAt)}</span>
-        </div>`;
-      })
-      .join('');
-    blocks.push(`<h3>${model.lang === 'zh' ? '补货单' : 'Restock orders'}（${snapshot.restockOrders.length}）</h3>${rows}`);
+    blocks.push(`<h3>${model.lang === 'zh' ? '补货单' : 'Restock orders'}（${snapshot.restockOrders.length}）· ${model.lang === 'zh' ? '待处理' : 'pending'} ${pendingRestock}
+      <button class="btn-ghost sm" data-goto="restock">${model.lang === 'zh' ? '查看补货单 ›' : 'View orders ›'}</button></h3>`);
   }
   if (snapshot.clearanceItems.length > 0) {
-    const rows = snapshot.clearanceItems
-      .slice()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map(item => {
-        const product = productById(model, item.spiritId);
-        const name = product ? nameOf(product, model.lang) : item.spiritId;
-        return `<div class="alert-record">
-          <span>${esc(name)}</span>
-          <span>${item.bottles} ${t(model, 'bottle')}</span>
-          <span class="dim">${shortDate(model, item.createdAt)}</span>
-        </div>`;
-      })
-      .join('');
-    blocks.push(`<h3>${model.lang === 'zh' ? '清货清单' : 'Clearance list'}（${snapshot.clearanceItems.length}）</h3>${rows}`);
+    blocks.push(`<h3>${model.lang === 'zh' ? '清货清单' : 'Clearance list'}（${snapshot.clearanceItems.length}）· ${model.lang === 'zh' ? '待处理' : 'pending'} ${pendingClearance}
+      <button class="btn-ghost sm" data-goto="clearance">${model.lang === 'zh' ? '查看清货清单 ›' : 'View clearance ›'}</button></h3>`);
   }
   el('#alertRecords').innerHTML = blocks.length
     ? `<div class="alert-records">${blocks.join('')}</div>`
     : '';
+}
+
+/* ---------- 审批中心 ---------- */
+function approvalKindLabel(model: ViewModel, kind: ApprovalRequest['kind']): string {
+  if (model.lang !== 'zh') {
+    return kind === 'check' ? 'Stocktake adjustment' : kind === 'damage' ? 'Damage write-off' : 'Supplier return';
+  }
+  return kind === 'check' ? '盘点调整' : kind === 'damage' ? '破损出库' : '供应商退货';
+}
+
+function roleText(model: ViewModel, role: UserRole): string {
+  if (model.lang === 'zh') {
+    return role === 'boss' ? '老板' : role === 'sales' ? '销售' : role === 'warehouse' ? '仓管' : '财务';
+  }
+  return role === 'boss' ? 'Owner' : role === 'sales' ? 'Sales' : role === 'warehouse' ? 'Warehouse' : 'Finance';
+}
+
+function approvalCardHtml(model: ViewModel, request: ApprovalRequest, isBoss: boolean): string {
+  const product = productById(model, request.spiritId);
+  const name = product ? nameOf(product, model.lang) : request.spiritId;
+  const statusLabel = request.status === 'pending'
+    ? (model.lang === 'zh' ? '待审批' : 'Pending')
+    : request.status === 'approved'
+    ? (model.lang === 'zh' ? '已批准' : 'Approved')
+    : (model.lang === 'zh' ? '已拒绝' : 'Rejected');
+  const actions = isBoss && request.status === 'pending'
+    ? `<button class="btn-primary sm" data-ap-act="approve" data-ap="${request.id}">${model.lang === 'zh' ? '批准' : 'Approve'}</button>
+       <button class="btn-danger sm" data-ap-act="reject" data-ap="${request.id}">${model.lang === 'zh' ? '拒绝' : 'Reject'}</button>`
+    : '';
+  const result = request.status === 'pending'
+    ? ''
+    : `<div class="doc-result ${request.status}">${statusLabel} · ${roleText(model, request.decidedBy ?? 'boss')} · ${request.decidedAt ? shortDate(model, request.decidedAt) : ''}${request.remark ? ` · ${esc(request.remark)}` : ''}</div>`;
+  return `<div class="doc-card" data-ap="${request.id}">
+    <div class="doc-head">
+      <b>${esc(approvalKindLabel(model, request.kind))}</b>
+      <span class="st st-${request.status}">${statusLabel}</span>
+      <span class="dim">${shortDate(model, request.createdAt)}</span>
+    </div>
+    <div class="doc-line"><span>${model.lang === 'zh' ? '酒品' : 'Product'}</span><b>${esc(name)}</b></div>
+    <div class="doc-line"><span>${model.lang === 'zh' ? '仓库' : 'Warehouse'}</span><span>${warehouseNameOf(model, request.warehouse)}</span></div>
+    <div class="doc-line"><span>${model.lang === 'zh' ? '数量' : 'Quantity'}</span><span>${request.quantity} ${t(model, 'bottle')}</span></div>
+    <div class="doc-line"><span>${model.lang === 'zh' ? '申请人' : 'Applicant'}</span><span>${roleText(model, request.applicantRole)}</span></div>
+    ${request.note ? `<div class="doc-line"><span>${t(model, 'fNote')}</span><span>${esc(request.note)}</span></div>` : ''}
+    ${result}
+    ${actions ? `<div class="doc-actions">${actions}</div>` : ''}
+  </div>`;
+}
+
+function renderApprovals(model: ViewModel): void {
+  const isBoss = currentRole === 'boss';
+  const all = store.snapshot.approvalRequests.slice().sort((a, b) => b.createdAt - a.createdAt);
+  const visible = isBoss ? all : all.filter(request => request.applicantRole === currentRole);
+  const pending = visible.filter(request => request.status === 'pending');
+  const done = visible.filter(request => request.status !== 'pending');
+  const empty = `<div class="empty"><b>${model.lang === 'zh' ? '暂无记录' : 'Nothing here'}</b></div>`;
+  el('#approvalList').innerHTML = `
+    <div class="doc-section">${isBoss ? (model.lang === 'zh' ? '待审批' : 'Pending') : (model.lang === 'zh' ? '我的待审批申请' : 'My pending requests')}（${pending.length}）</div>
+    ${pending.length ? pending.map(request => approvalCardHtml(model, request, isBoss)).join('') : empty}
+    <div class="doc-section">${isBoss ? (model.lang === 'zh' ? '已处理' : 'Processed') : (model.lang === 'zh' ? '我的处理结果' : 'My results')}（${done.length}）</div>
+    ${done.length ? done.map(request => approvalCardHtml(model, request, isBoss)).join('') : empty}`;
+  el('#approvalCount').textContent = model.lang === 'zh' ? `待审批 ${pending.length}` : `${pending.length} pending`;
+  const badge = el('#approvalBadge');
+  const unseen = visible.filter(request => request.status !== 'pending' && !request.applicantSeen).length;
+  const count = isBoss ? pending.length : unseen;
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
+/* ---------- 补货单 ---------- */
+function renderRestock(model: ViewModel): void {
+  const orders = store.snapshot.restockOrders.slice().sort((a, b) => b.createdAt - a.createdAt);
+  if (orders.length === 0) {
+    el('#restockList').innerHTML = `<div class="empty"><b>${model.lang === 'zh' ? '暂无补货单' : 'No restock orders'}</b>
+      <span>${model.lang === 'zh' ? '在预警页点击“生成补货单”后会出现在这里。' : 'Create one from an alert.'}</span></div>`;
+    return;
+  }
+  el('#restockList').innerHTML = orders.map(order => {
+    const product = productById(model, order.spiritId);
+    const name = product ? nameOf(product, model.lang) : order.spiritId;
+    const statusLabel = order.status === 'pending'
+      ? (model.lang === 'zh' ? '待补货' : 'Pending')
+      : order.status === 'received'
+      ? (model.lang === 'zh' ? '已到货' : 'Received')
+      : (model.lang === 'zh' ? '已取消' : 'Cancelled');
+    const actions = order.status === 'pending'
+      ? `<button class="btn-primary sm" data-ro-act="receive" data-ro="${order.id}">${model.lang === 'zh' ? '确认到货' : 'Receive'}</button>
+         <button class="btn-ghost sm" data-ro-act="cancel" data-ro="${order.id}">${model.lang === 'zh' ? '取消补货' : 'Cancel'}</button>`
+      : '';
+    return `<div class="doc-card" data-ro="${order.id}">
+      <div class="doc-head"><b>#${esc(order.orderNo)}</b><span class="st st-${order.status}">${statusLabel}</span><span class="dim">${shortDate(model, order.createdAt)}</span></div>
+      <div class="doc-line"><span>${model.lang === 'zh' ? '酒品' : 'Product'}</span><b>${esc(name)}</b></div>
+      <div class="doc-line"><span>${model.lang === 'zh' ? '仓库' : 'Warehouse'}</span><span>${warehouseNameOf(model, order.warehouse)}</span></div>
+      <div class="doc-line"><span>${model.lang === 'zh' ? '数量' : 'Quantity'}</span><span>${order.bottles} ${t(model, 'bottle')}</span></div>
+      ${order.receivedAt ? `<div class="doc-line"><span>${model.lang === 'zh' ? '到货时间' : 'Received at'}</span><span>${shortDate(model, order.receivedAt)}</span></div>` : ''}
+      ${actions ? `<div class="doc-actions">${actions}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- 清货清单 ---------- */
+function renderClearance(model: ViewModel): void {
+  const items = store.snapshot.clearanceItems.slice().sort((a, b) => b.createdAt - a.createdAt);
+  if (items.length === 0) {
+    el('#clearanceList').innerHTML = `<div class="empty"><b>${model.lang === 'zh' ? '清货清单为空' : 'Clearance list is empty'}</b>
+      <span>${model.lang === 'zh' ? '在预警页对仍有库存的酒品点击“清货”后会出现在这里。' : 'Add products with stock from alerts.'}</span></div>`;
+    return;
+  }
+  el('#clearanceList').innerHTML = items.map(item => {
+    const product = productById(model, item.spiritId);
+    const name = product ? nameOf(product, model.lang) : item.spiritId;
+    const order = item.salesOrderId ? store.snapshot.salesOrders.find(entry => entry.id === item.salesOrderId) : undefined;
+    const statusLabel = item.status === 'pending'
+      ? (model.lang === 'zh' ? '待清货' : 'Pending')
+      : item.status === 'sold'
+      ? (model.lang === 'zh' ? '已清货' : 'Sold')
+      : (model.lang === 'zh' ? '已移除' : 'Removed');
+    const actions = item.status === 'pending'
+      ? `<button class="btn-primary sm" data-cl-act="sell" data-cl="${item.id}">${model.lang === 'zh' ? '生成清货销售单' : 'Create clearance order'}</button>
+         <button class="btn-ghost sm" data-cl-act="remove" data-cl="${item.id}">${model.lang === 'zh' ? '移除' : 'Remove'}</button>`
+      : '';
+    return `<div class="doc-card" data-cl="${item.id}">
+      <div class="doc-head"><b>${esc(name)}</b><span class="st st-${item.status}">${statusLabel}</span><span class="dim">${shortDate(model, item.createdAt)}</span></div>
+      <div class="doc-line"><span>${model.lang === 'zh' ? '仓库' : 'Warehouse'}</span><span>${warehouseNameOf(model, item.warehouse)}</span></div>
+      <div class="doc-line"><span>${model.lang === 'zh' ? '数量' : 'Quantity'}</span><span>${item.soldBottles ?? item.bottles} ${t(model, 'bottle')}</span></div>
+      ${order ? `<div class="doc-line"><span>${model.lang === 'zh' ? '清货销售单' : 'Order'}</span><span>#${esc(order.orderNo ?? order.id)} · ${money(order.revenueFen)}</span></div>` : ''}
+      ${actions ? `<div class="doc-actions">${actions}</div>` : ''}
+    </div>`;
+  }).join('');
 }
 
 /* ---------- 记一笔 ---------- */
@@ -897,13 +1006,25 @@ function submitRecord(): void {
 
   const criticalTypes: RecType[] = ['check', 'damage', 'supplier-return'];
   if (criticalTypes.includes(draft.type) && currentRole !== 'boss') {
-    const actionName = draft.type === 'check' ? '盘点调整' : draft.type === 'damage' ? '破损出库' : '供应商退货';
-    const requester = currentRole;
-    const details = [
-      `${warehouseNameOf(model, draft.warehouse)} · ${quantity} ${t(model, 'bottle')}`,
-      draft.note ? `${t(model, 'fNote')}：${draft.note}` : ''
-    ].filter(Boolean);
-    requireApproval(actionName, nameOf(product, model.lang), () => doSubmitRecord(requester, draft, true), details);
+    const priceFen = ['in', 'out', 'return', 'supplier-return', 'damage', 'internal'].includes(draft.type)
+      ? (yuanToFen(draft.price) ?? 0)
+      : 0;
+    const request = store.submitApproval({
+      kind: draft.type as ApprovalRequest['kind'],
+      spiritId: product.id,
+      warehouse: draft.warehouse,
+      cases: draft.cases,
+      bottles: draft.bottles,
+      quantity,
+      priceFen,
+      ...(draft.note ? { note: draft.note } : {}),
+      applicantRole: currentRole as UserRole
+    });
+    addLog('提交审批申请', `${approvalKindLabel(model, request.kind)} · ${nameOf(product, model.lang)}`, undefined, `${quantity}瓶 · 待老板审批`);
+    closeAll();
+    showToast(model.lang === 'zh'
+      ? `申请已提交（${request.id}），老板可在审批中心处理`
+      : `Request ${request.id} submitted for owner approval`);
     return;
   }
 
@@ -1201,8 +1322,21 @@ function setView(view: View): void {
     section.hidden = section.id !== `view-${view}`;
   });
   document.querySelectorAll<HTMLElement>('.tab').forEach(tab => {
-    tab.classList.toggle('on', tab.dataset.view === view);
+    const target = tab.dataset.view;
+    tab.classList.toggle('on', target === view || (target === 'restock' && view === 'clearance'));
   });
+  document.querySelectorAll<HTMLElement>('#docSeg button').forEach(button => {
+    button.classList.toggle('on', (button.dataset.doc === 'clearance') === (view === 'clearance'));
+  });
+  if (view === 'approval') {
+    const unseen = store.snapshot.approvalRequests.filter(
+      request => request.applicantRole === currentRole && request.status !== 'pending' && !request.applicantSeen
+    );
+    if (unseen.length > 0) {
+      store.markApprovalsSeen(currentRole);
+      showToast(vm().lang === 'zh' ? `${unseen.length} 条申请已有处理结果` : `${unseen.length} request(s) processed`);
+    }
+  }
   if (view !== 'stock') closeAll();
   window.scrollTo({ top: 0 });
 }
@@ -1240,26 +1374,10 @@ function addLog(action: string, target: string, before?: string, after?: string,
   localStorage.setItem('chuncang-logs', JSON.stringify(logs.slice(0, 200)));
 }
 
-let pendingApproval: { action: string; target: string; callback: () => boolean } | null = null;
 let editingCustomerId: string | null = null;
 let thresholdProductId: string | null = null;
 let thresholdAlertKey: string | null = null;
 
-function requireApproval(action: string, target: string, callback: () => boolean, details: string[] = []): void {
-  pendingApproval = { action, target, callback };
-  const role = currentRole;
-  el('#approvalContent').innerHTML = `<div class="approval-content">
-    <div class="field"><label>${vm().lang === 'zh' ? '操作类型' : 'Action'}</label>${esc(action)}</div>
-    <div class="field"><label>${vm().lang === 'zh' ? '操作对象' : 'Target'}</label>${esc(target)}</div>
-    <div class="field"><label>${vm().lang === 'zh' ? '申请人' : 'Applicant'}</label>${role === 'sales' ? '销售' : role === 'warehouse' ? '仓管' : '财务'}</div>
-    ${details.map(detail => `<div class="field">${esc(detail)}</div>`).join('')}
-    ${role !== 'boss' ? `<div class="dim" style="margin-top:10px">${vm().lang === 'zh' ? '申请已提交，请由老板批准后执行。' : 'Submitted for owner approval.'}</div>` : ''}
-  </div>`;
-  el('#approvalApprove').hidden = role !== 'boss';
-  el('#approvalReject').hidden = role !== 'boss';
-  closeAll();
-  el('#approvalMask').hidden = false;
-}
 
 /* ---------- 事件 ---------- */
 function bind(): void {
@@ -1321,9 +1439,6 @@ function bind(): void {
     document.querySelectorAll('[data-view="stocktake"]').forEach(el => {
       (el as HTMLElement).style.display = (isBoss || isWarehouse) ? '' : 'none';
     });
-    // 非老板可查看申请内容；批准与拒绝仅老板可操作
-    el('#approvalApprove').hidden = !isBoss;
-    el('#approvalReject').hidden = !isBoss;
   }
 
   el('#roleSelect').addEventListener('change', (event) => {
@@ -1361,24 +1476,28 @@ function bind(): void {
     el('#logPanel').hidden = true;
   });
 
-  el('#approvalApprove').addEventListener('click', () => {
-    if (!pendingApproval || currentRole !== 'boss') return;
-    const request = pendingApproval;
-    pendingApproval = null;
-    el('#approvalMask').hidden = true;
-    if (request.callback()) addLog(request.action, request.target, undefined, '已批准', 'boss');
+  // ===== 审批中心 / 单据中心 =====
+  el('#approvalList').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-ap-act]');
+    if (!button?.dataset.ap) return;
+    decideApproval(button.dataset.ap, button.dataset.apAct === 'reject' ? 'rejected' : 'approved');
   });
-  el('#approvalReject').addEventListener('click', () => {
-    if (!pendingApproval || currentRole !== 'boss') return;
-    addLog(pendingApproval.action, pendingApproval.target, undefined, '已拒绝', 'boss');
-    showToast(vm().lang === 'zh' ? '已拒绝，库存未修改' : 'Rejected; stock unchanged');
-    pendingApproval = null;
-    el('#approvalMask').hidden = true;
+  el('#restockList').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-ro-act]');
+    if (!button?.dataset.ro) return;
+    handleRestockAction(button.dataset.ro, button.dataset.roAct === 'receive' ? 'receive' : 'cancel');
   });
-  el('#approvalClose').addEventListener('click', () => {
-    el('#approvalMask').hidden = true;
-    pendingApproval = null;
-    closeAll();
+  el('#clearanceList').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-cl-act]');
+    if (!button?.dataset.cl) return;
+    handleClearanceAction(button.dataset.cl, button.dataset.clAct === 'sell' ? 'sell' : 'remove');
+  });
+  document.querySelectorAll<HTMLElement>('[data-doc]').forEach(button => {
+    button.addEventListener('click', () => setView(button.dataset.doc === 'clearance' ? 'clearance' : 'restock'));
+  });
+  el('#alertRecords').addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-goto]');
+    if (button) setView(button.dataset.goto === 'clearance' ? 'clearance' : 'restock');
   });
 
   el('#recordSheet').querySelector<HTMLElement>('[data-close]')?.addEventListener('click', closeAll);
@@ -1459,12 +1578,27 @@ function bind(): void {
     ui.page = 1;
     renderAll();
   });
-  // 搜索框
-  const search = el<HTMLInputElement>('#stockSearch');
+  // 搜索框：顶部、库存、行情三处共用同一关键字并保持同步
   let searchTimer: number | null = null;
-  search.addEventListener('input', () => {
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(() => { ui.q = search.value; ui.page = 1; renderAll(); }, 200);
+  const searchIds = ['topSearch', 'stockSearch', 'mktSearch'];
+  const syncSearch = (value: string): void => {
+    ui.q = value;
+    ui.page = 1;
+    searchIds.forEach(id => {
+      const node = document.querySelector<HTMLInputElement>(`#${id}`);
+      if (node && node.value !== value) node.value = value;
+    });
+    const model = vm();
+    renderStock(model);
+    renderTable(model);
+    renderMarket(model);
+  };
+  searchIds.forEach(id => {
+    input(`#${id}`).addEventListener('input', event => {
+      const value = (event.target as HTMLInputElement).value;
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => syncSearch(value), 150);
+    });
   });
   // 分类 chip
   el('#catChips').addEventListener('click', event => {
@@ -1591,18 +1725,6 @@ function bind(): void {
     button.addEventListener('click', () => {
       const lang = button.dataset.lang;
       if (lang === 'zh' || lang === 'en') store.setLang(lang);
-    });
-  });
-
-  ['topSearch', 'mktSearch'].forEach(id => {
-    input(`#${id}`).addEventListener('input', event => {
-      ui.q = (event.target as HTMLInputElement).value;
-      input('#topSearch').value = ui.q;
-      input('#mktSearch').value = ui.q;
-      const model = vm();
-      renderStock(model);
-      renderTable(model);
-      renderMarket(model);
     });
   });
 
@@ -2822,6 +2944,119 @@ function submitGiftRedeem(event: SubmitEvent): void {
   }
 }
 
+/* ---------- 审批中心 / 补货单 / 清货清单 ---------- */
+function draftFromApproval(request: ApprovalRequest): RecordDraft {
+  return {
+    type: request.kind,
+    spiritId: request.spiritId,
+    warehouse: request.warehouse,
+    to: request.warehouse,
+    cases: request.cases,
+    bottles: request.bottles,
+    note: request.note ?? '',
+    price: (request.priceFen / 100).toFixed(2)
+  };
+}
+
+function storeErrorText(model: ViewModel, error: unknown): string {
+  const code = error instanceof Error ? error.message : '';
+  const zh: Record<string, string> = {
+    ORDER_NOT_FOUND: '补货单不存在',
+    ORDER_NOT_PENDING: '补货单已处理，不能重复操作',
+    ITEM_NOT_FOUND: '清货记录不存在',
+    ITEM_NOT_PENDING: '清货记录已处理，不能重复操作',
+    INSUFFICIENT_STOCK: '库存不足，无法生成清货销售单',
+    PRODUCT_NOT_FOUND: '酒品不存在',
+    APPROVAL_NOT_FOUND: '审批申请不存在',
+    APPROVAL_NOT_PENDING: '该申请已处理'
+  };
+  const en: Record<string, string> = {
+    ORDER_NOT_FOUND: 'Restock order not found',
+    ORDER_NOT_PENDING: 'Restock order already processed',
+    ITEM_NOT_FOUND: 'Clearance item not found',
+    ITEM_NOT_PENDING: 'Clearance item already processed',
+    INSUFFICIENT_STOCK: 'Not enough stock to create a clearance order',
+    PRODUCT_NOT_FOUND: 'Product not found',
+    APPROVAL_NOT_FOUND: 'Approval request not found',
+    APPROVAL_NOT_PENDING: 'This request is already processed'
+  };
+  return (model.lang === 'zh' ? zh[code] : en[code]) ?? (model.lang === 'zh' ? '操作失败' : 'Operation failed');
+}
+
+function decideApproval(id: string, decision: 'approved' | 'rejected'): void {
+  const model = vm();
+  if (currentRole !== 'boss') {
+    showToast(model.lang === 'zh' ? '只有老板可以审批' : 'Only the owner can approve');
+    return;
+  }
+  const request = store.snapshot.approvalRequests.find(item => item.id === id);
+  if (!request || request.status !== 'pending') {
+    showToast(model.lang === 'zh' ? '该申请已处理' : 'This request is already processed');
+    return;
+  }
+  const product = productById(model, request.spiritId);
+  const label = `${approvalKindLabel(model, request.kind)} · ${product ? nameOf(product, model.lang) : request.spiritId}`;
+  if (decision === 'rejected') {
+    store.decideApproval(id, 'rejected', 'boss', model.lang === 'zh' ? '老板拒绝' : 'Rejected by owner');
+    addLog('审批拒绝', label, undefined, `${request.quantity}瓶 · 库存未修改`, 'boss');
+    showToast(model.lang === 'zh' ? '已拒绝，库存未修改' : 'Rejected; stock unchanged');
+    return;
+  }
+  const executed = doSubmitRecord(request.applicantRole, draftFromApproval(request), true);
+  if (!executed) return;
+  store.decideApproval(id, 'approved', 'boss', model.lang === 'zh' ? '已批准并写入库存' : 'Approved and applied');
+  addLog('审批通过', label, undefined, `${request.quantity}瓶 · 已写入库存`, 'boss');
+  showToast(model.lang === 'zh' ? `已批准并执行 · ${label}` : `Approved · ${label}`);
+}
+
+function handleRestockAction(id: string, action: 'receive' | 'cancel'): void {
+  const model = vm();
+  const order = store.snapshot.restockOrders.find(item => item.id === id);
+  if (!order) return;
+  const product = productById(model, order.spiritId);
+  const name = product ? nameOf(product, model.lang) : order.spiritId;
+  try {
+    if (action === 'receive') {
+      const entries = store.receiveRestockOrder(id);
+      const bottles = entries.reduce((sum, entry) => sum + Math.abs(entry.bottlesDelta), 0);
+      addLog('补货到货', name, undefined, `${order.orderNo} · +${bottles}瓶`);
+      showToast(model.lang === 'zh'
+        ? `已确认到货 ${order.orderNo} · 入库 ${bottles} 瓶`
+        : `Received ${order.orderNo} · ${bottles} bottles in`);
+    } else {
+      store.cancelRestockOrder(id);
+      addLog('取消补货', name, undefined, order.orderNo);
+      showToast(model.lang === 'zh' ? `已取消补货 ${order.orderNo}` : `Cancelled ${order.orderNo}`);
+    }
+  } catch (error) {
+    showToast(storeErrorText(model, error));
+  }
+}
+
+function handleClearanceAction(id: string, action: 'sell' | 'remove'): void {
+  const model = vm();
+  const item = store.snapshot.clearanceItems.find(entry => entry.id === id);
+  if (!item) return;
+  const product = productById(model, item.spiritId);
+  const name = product ? nameOf(product, model.lang) : item.spiritId;
+  try {
+    if (action === 'sell') {
+      const result = store.sellClearanceItem(id);
+      const bottles = result.entries.reduce((sum, entry) => sum + Math.abs(entry.bottlesDelta), 0);
+      addLog('清货出库', name, undefined, `${result.order.orderNo} · ${bottles}瓶`);
+      showToast(model.lang === 'zh'
+        ? `已生成清货销售单 ${result.order.orderNo} · 出库 ${bottles} 瓶`
+        : `Clearance order ${result.order.orderNo} · ${bottles} bottles out`);
+    } else {
+      store.removeClearanceItem(id);
+      addLog('移除清货', name);
+      showToast(model.lang === 'zh' ? '已从清货清单移除' : 'Removed from clearance list');
+    }
+  } catch (error) {
+    showToast(storeErrorText(model, error));
+  }
+}
+
 /* ---------- 预警真实动作 ---------- */
 function leastStockWarehouse(model: ViewModel, spiritId: string): SellableWarehouse {
   const stock = stockOf(model, spiritId);
@@ -2903,11 +3138,18 @@ function handleAlertAction(key: string, act: string): void {
   }
 
   if (act === 'clearance') {
-    const existed = store.snapshot.clearanceItems.some(item => item.alertKey === key);
+    if (stock.totalBottles <= 0) {
+      showToast(model.lang === 'zh'
+        ? '库存为 0，不能加入清货清单，请改用补货单'
+        : 'No stock to clear; create a restock order instead');
+      return;
+    }
+    const existed = store.snapshot.clearanceItems.some(item => item.alertKey === key && item.status === 'pending');
     const item = store.addClearanceItem({
       alertKey: key,
       spiritId: product.id,
       bottles: stock.totalBottles,
+      warehouse: mostStockWarehouse(model, product.id),
       note: model.lang === 'zh' ? '预警加入清货清单' : 'Added from alert'
     });
     if (!existed) {

@@ -311,6 +311,45 @@
       </div>
       <div id="stocktakeBody"></div>
     </section>
+
+    <!-- 审批中心 -->
+    <section class="view" id="view-approval" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="approvalCenter">审批中心</h1>
+          <span data-i18n="approvalSub">员工提交的盘点调整、破损出库、供应商退货在此审批</span>
+        </div>
+        <span id="approvalCount"></span>
+      </div>
+      <div id="approvalList"></div>
+    </section>
+
+    <!-- 补货单 -->
+    <section class="view" id="view-restock" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="docTitle">单据中心</h1>
+          <span data-i18n="docSub">补货确认到货、取消；清货移除或生成销售单</span>
+        </div>
+      </div>
+      <div class="seg" id="docSeg">
+        <button class="on" data-doc="restock" data-i18n="docRestock">补货单</button>
+        <button data-doc="clearance" data-i18n="docClearance">清货清单</button>
+      </div>
+      <div id="restockList"></div>
+    </section>
+
+    <!-- 清货清单 -->
+    <section class="view" id="view-clearance" hidden>
+      <div class="page-head">
+        <div>
+          <h1 data-i18n="clearanceTitle">清货清单</h1>
+          <span data-i18n="clearanceSub">移除不需要清货的酒品，或生成真实清货销售单</span>
+        </div>
+        <button class="btn-ghost sm" data-doc="restock" data-i18n="backRestock">返回补货单</button>
+      </div>
+      <div id="clearanceList"></div>
+    </section>
   </main>
 
   <!-- 右侧详情面板 -->
@@ -424,22 +463,7 @@
     <div class="log-body" id="logBody"></div>
   </div>
 
-  <!-- 审批弹窗 -->
-  <div class="modal-mask" id="approvalMask" hidden>
-    <div class="modal" style="width:400px">
-      <div class="modal-head">
-        <div style="font-weight:600" data-i18n="approvalTitle">操作审批</div>
-        <button class="btn-ghost sm" id="approvalClose" data-i18n="close">关闭</button>
-      </div>
-      <div class="modal-body">
-        <div id="approvalContent"></div>
-        <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
-          <button class="btn-ghost" id="approvalReject" data-i18n="approvalReject">拒绝</button>
-          <button class="btn-primary" id="approvalApprove" data-i18n="approvalApprove">批准</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- 审批弹窗已由审批中心页面取代 -->
 
   <!-- 商品预警阈值 -->
   <div class="modal-mask" id="thresholdMask" hidden>
@@ -623,6 +647,11 @@
     <svg viewBox="0 0 24 24"><path d="M3 6h13l5 5v7a2 2 0 01-2 2H3z"/><path d="M6 10h14M6 14h10"/></svg>
     <span data-i18n="tabSales">销售</span>
   </button>
+  <button class="tab" data-view="approval">
+    <svg viewBox="0 0 24 24"><path d="M9 11l2 2 4-5"/><path d="M20 12a8 8 0 11-3.2-6.4"/></svg>
+    <span data-i18n="tabApproval">审批</span>
+    <span class="bdg" id="approvalBadge">0</span>
+  </button>
   <button class="tab" data-view="report">
     <svg viewBox="0 0 24 24"><rect x="4" y="14" width="3" height="7"/><rect x="10" y="9" width="3" height="12"/><rect x="16" y="4" width="3" height="17"/></svg>
     <span data-i18n="tabReport">报表</span>
@@ -647,6 +676,10 @@
   <button class="tab" data-view="market">
     <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
     <span data-i18n="tabMarket">行情</span>
+  </button>
+  <button class="tab" data-view="restock">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3M9 12h6"/></svg>
+    <span data-i18n="tabDocs">单据</span>
   </button>
   <button class="tab" data-view="stocktake">
     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>

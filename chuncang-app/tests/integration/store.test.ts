@@ -163,14 +163,131 @@ describe('正式版业务回归 STO-BIZ', () => {
     expect(second.id).toBe(first.id);
     expect(store.snapshot.restockOrders).toHaveLength(1);
 
-    const item = store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3 });
-    store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3 });
+    const item = store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3, warehouse: 'warehouse' });
+    store.addClearanceItem({ alertKey: alert.key, spiritId: alert.spiritId, bottles: 3, warehouse: 'warehouse' });
     expect(store.snapshot.clearanceItems).toHaveLength(1);
     expect(item.bottles).toBe(3);
+    expect(item.status).toBe('pending');
 
     const reopened = new Store(storage, clock);
     expect(reopened.snapshot.restockOrders).toHaveLength(1);
     expect(reopened.snapshot.clearanceItems).toHaveLength(1);
+  });
+
+  it('审批申请持久化，批准与拒绝保留处理人和通知状态', () => {
+    const store = new Store(storage, clock);
+    const product = store.snapshot.products[0]!;
+    const first = store.submitApproval({
+      kind: 'damage',
+      spiritId: product.id,
+      warehouse: 'store',
+      cases: 0,
+      bottles: 1,
+      quantity: 1,
+      priceFen: 10_000,
+      applicantRole: 'warehouse'
+    });
+    const second = store.submitApproval({
+      kind: 'check',
+      spiritId: product.id,
+      warehouse: 'warehouse',
+      cases: 1,
+      bottles: 0,
+      quantity: product.bottlesPerCase,
+      priceFen: 0,
+      applicantRole: 'sales'
+    });
+    expect(store.snapshot.approvalRequests).toHaveLength(2);
+    expect(new Store(storage, clock).snapshot.approvalRequests[0]?.status).toBe('pending');
+
+    store.decideApproval(first.id, 'rejected', 'boss', '数量不符');
+    store.decideApproval(second.id, 'approved', 'boss');
+    const reopened = new Store(storage, clock);
+    const rejected = reopened.snapshot.approvalRequests.find(item => item.id === first.id)!;
+    const approved = reopened.snapshot.approvalRequests.find(item => item.id === second.id)!;
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.decidedBy).toBe('boss');
+    expect(rejected.applicantSeen).toBe(false);
+    expect(approved.status).toBe('approved');
+
+    reopened.markApprovalsSeen('warehouse');
+    expect(new Store(storage, clock).snapshot.approvalRequests.find(item => item.id === first.id)?.applicantSeen).toBe(true);
+    expect(new Store(storage, clock).snapshot.approvalRequests.find(item => item.id === second.id)?.applicantSeen).toBe(false);
+
+    expect(() => reopened.decideApproval(first.id, 'approved', 'boss')).toThrow('APPROVAL_NOT_PENDING');
+  });
+
+  it('补货单确认到货写入库存，取消不写库存', () => {
+    const store = new Store(storage, clock);
+    const product = store.snapshot.products.find(item => (store.inventory().spirits[item.id]?.totalBottles ?? 0) > 0)!;
+    const before = store.inventory().spirits[product.id]!.byWarehouse.warehouse;
+    const order = store.addRestockOrder({
+      alertKey: `test-${product.id}`,
+      spiritId: product.id,
+      warehouse: 'warehouse',
+      bottles: 7
+    });
+    const entries = store.receiveRestockOrder(order.id);
+    expect(entries).toHaveLength(1);
+    expect(store.inventory().spirits[product.id]!.byWarehouse.warehouse).toBe(before + 7);
+    expect(store.snapshot.restockOrders[0]?.status).toBe('received');
+    expect(() => store.receiveRestockOrder(order.id)).toThrow('ORDER_NOT_PENDING');
+
+    const cancelled = store.addRestockOrder({
+      alertKey: `test-cancel-${product.id}`,
+      spiritId: product.id,
+      warehouse: 'warehouse',
+      bottles: 5
+    });
+    store.cancelRestockOrder(cancelled.id);
+    expect(store.snapshot.restockOrders.find(item => item.id === cancelled.id)?.status).toBe('cancelled');
+    expect(store.inventory().spirits[product.id]!.byWarehouse.warehouse).toBe(before + 7);
+
+    const reopened = new Store(storage, clock);
+    expect(reopened.snapshot.restockOrders.find(item => item.id === order.id)?.status).toBe('received');
+    expect(reopened.snapshot.restockOrders.find(item => item.id === cancelled.id)?.status).toBe('cancelled');
+  });
+
+  it('清货清单生成真实销售单并出库，零库存拒绝', () => {
+    const store = new Store(storage, clock);
+    const inventory = store.inventory();
+    const product = store.snapshot.products.find(
+      item => (inventory.spirits[item.id]?.byWarehouse.warehouse ?? 0) >= 2
+    )!;
+    const before = store.inventory().spirits[product.id]!.byWarehouse.warehouse;
+    const item = store.addClearanceItem({
+      alertKey: `clear-${product.id}`,
+      spiritId: product.id,
+      bottles: 2,
+      warehouse: 'warehouse'
+    });
+    const result = store.sellClearanceItem(item.id);
+    expect(result.order.status).toBe('shipped');
+    expect(result.order.orderNo).toMatch(/^SO/);
+    expect(result.entries.every(entry => entry.kind === 'out')).toBe(true);
+    expect(store.inventory().spirits[product.id]!.byWarehouse.warehouse).toBe(before - 2);
+    expect(store.snapshot.clearanceItems[0]?.status).toBe('sold');
+    expect(store.snapshot.clearanceItems[0]?.salesOrderId).toBe(result.order.id);
+
+    const removed = store.addClearanceItem({
+      alertKey: `clear-remove-${product.id}`,
+      spiritId: product.id,
+      bottles: 1,
+      warehouse: 'warehouse'
+    });
+    store.removeClearanceItem(removed.id);
+    expect(store.snapshot.clearanceItems.find(entry => entry.id === removed.id)?.status).toBe('removed');
+
+    const empty = store.alerts().find(alert => alert.kind === 'out');
+    expect(empty).toBeTruthy();
+    const zero = store.addClearanceItem({
+      alertKey: `clear-zero-${empty!.spiritId}`,
+      spiritId: empty!.spiritId,
+      bottles: 1,
+      warehouse: 'warehouse'
+    });
+    expect(() => store.sellClearanceItem(zero.id)).toThrow('INSUFFICIENT_STOCK');
+    expect(store.snapshot.clearanceItems.find(entry => entry.id === zero.id)?.status).toBe('pending');
   });
 
   it('提货卡兑换生成已发货销售单和出库流水，且拒绝重复兑换', () => {

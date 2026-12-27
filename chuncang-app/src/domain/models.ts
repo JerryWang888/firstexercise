@@ -260,6 +260,8 @@ export interface AlertHandle {
   handledBy: string;
 }
 
+export type RestockOrderStatus = 'pending' | 'received' | 'cancelled';
+
 export interface RestockOrder {
   id: string;
   orderNo: string;
@@ -267,16 +269,59 @@ export interface RestockOrder {
   spiritId: string;
   warehouse: SellableWarehouse;
   bottles: number;
-  status: 'pending';
+  status: RestockOrderStatus;
   note?: string;
   createdAt: number;
+  receivedAt?: number;
+  cancelledAt?: number;
 }
+
+export type ClearanceItemStatus = 'pending' | 'sold' | 'removed';
 
 export interface ClearanceItem {
   id: string;
   alertKey: string;
   spiritId: string;
+  /** 加入清单时的可清库存快照 */
   bottles: number;
+  /** 建议出库仓位（加入时库存最多的仓位） */
+  warehouse: SellableWarehouse;
+  status: ClearanceItemStatus;
   note?: string;
   createdAt: number;
+  soldAt?: number;
+  removedAt?: number;
+  /** 生成清货销售单后关联的订单 */
+  salesOrderId?: string;
+  /** 实际清货出库瓶数（可能少于快照，库存不足时按可用库存出库） */
+  soldBottles?: number;
+}
+
+// ===== 审批中心 =====
+
+export type UserRole = 'boss' | 'sales' | 'warehouse' | 'finance';
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+/** 非老板角色提交的敏感操作申请，持久化在本地数据中，由老板在审批中心处理 */
+export interface ApprovalRequest {
+  id: string;
+  kind: 'check' | 'damage' | 'supplier-return';
+  spiritId: string;
+  warehouse: SellableWarehouse;
+  cases: number;
+  bottles: number;
+  /** 提交时的总瓶数快照（盘点时为实盘瓶数） */
+  quantity: number;
+  /** 单价（分）：破损/供应商退货按成本价，盘点不适用 */
+  priceFen: number;
+  note?: string;
+  applicantRole: UserRole;
+  status: ApprovalStatus;
+  createdAt: number;
+  decidedAt?: number;
+  decidedBy?: UserRole;
+  remark?: string;
+  /** 申请人是否已查看处理结果（用于结果通知） */
+  applicantSeen: boolean;
 }
