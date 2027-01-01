@@ -871,9 +871,13 @@ test('导出视图下载匹配当前筛选的真实 CSV', async ({ page }) => {
       return original(blob);
     };
   });
+  await page.locator('#deskTools [data-i18n="exportBtn"]').click();
+  await expect(page.locator('#exportMask')).toBeVisible();
+  // 先用当前筛选口径导出
+  await page.locator('#exportScopeChips [data-exp-scope="filtered"]').click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.locator('#deskTools [data-i18n="exportBtn"]').click()
+    page.locator('#exportConfirm').click()
   ]);
   expect(download.suggestedFilename()).toContain('.csv');
   await page.waitForFunction(() => ((window as any).__csv ?? '').length > 0);
@@ -1217,4 +1221,39 @@ test('待交付（已下单未发货）在库存与销售单表单可见', async
   await page.locator('#newSoBtn').click();
   await page.locator('#soSpiritInput').selectOption(order.spiritId);
   await expect(page.locator('#soStockHint')).toContainText(`待交付 ${expected} 瓶`);
+});
+
+test('导出库存表可选范围与余额为 0 的显示方式', async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await snapshot(page);
+
+  await page.locator('#deskTools [data-i18n="exportBtn"]').click();
+  await expect(page.locator('#exportMask')).toBeVisible();
+  // 默认：全部显示 + 余额为 0 不显示
+  await expect(page.locator('#exportHint')).toContainText(`共 ${state.products.length} 款`);
+  await expect(page.locator('#exportHint')).toContainText('已排除');
+  await expect(page.locator('#exportScopeChips [data-exp-scope="all"]')).toHaveClass(/on/);
+
+  // 切换「余额为 0 显示」后行数增加
+  const hiddenRows = Number(((await page.locator('#exportHint').textContent()) ?? '').match(/导出 (\d+) 行/)![1]);
+  await page.locator('#exportZeroChips [data-exp-zero="show"]').click();
+  await expect(page.locator('#exportHint')).toContainText('会保留');
+  const shownRows = Number(((await page.locator('#exportHint').textContent()) ?? '').match(/导出 (\d+) 行/)![1]);
+  expect(shownRows).toBeGreaterThan(hiddenRows);
+
+  // 仅当前筛选：范围收窄
+  await page.locator('#exportScopeChips [data-exp-scope="filtered"]').click();
+  const filteredRows = Number(((await page.locator('#exportHint').textContent()) ?? '').match(/导出 (\d+) 行/)![1]);
+  expect(filteredRows).toBeLessThanOrEqual(shownRows);
+
+  // 回到全部显示后导出 CSV
+  await page.locator('#exportScopeChips [data-exp-scope="all"]').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#exportConfirm').click()
+  ]);
+  expect(download.suggestedFilename()).toContain('.csv');
+  await expect(page.locator('#exportMask')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('CSV');
 });

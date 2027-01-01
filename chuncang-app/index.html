@@ -697,6 +697,37 @@
     </div>
   </div>
 
+  <!-- 导出库存表：可选范围与余额为 0 的显示方式 -->
+  <div class="modal-mask" id="exportMask" hidden>
+    <div class="modal" style="width:420px;max-width:92vw">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="exportTitle">导出库存表</div>
+        <button class="btn-ghost sm" id="exportClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-b">
+          <span data-i18n="exportScope">导出范围</span>
+          <div class="chip-row" id="exportScopeChips">
+            <button class="chip on" data-exp-scope="all" data-i18n="exportScopeAll">全部显示</button>
+            <button class="chip" data-exp-scope="filtered" data-i18n="exportScopeFiltered">仅当前筛选</button>
+          </div>
+        </div>
+        <div class="field-b">
+          <span data-i18n="exportZero">余额为 0 的酒品</span>
+          <div class="chip-row" id="exportZeroChips">
+            <button class="chip on" data-exp-zero="hide" data-i18n="exportZeroHide">不显示</button>
+            <button class="chip" data-exp-zero="show" data-i18n="exportZeroShow">显示</button>
+          </div>
+        </div>
+        <div class="dim" id="exportHint" style="font-size:12px"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-ghost" id="exportCancel" data-i18n="cancel">取消</button>
+        <button class="btn-primary" id="exportConfirm" data-i18n="exportConfirm">导出 CSV</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 数据备份与恢复弹窗 -->
   <div class="modal-mask" id="backupMask" hidden>
     <div class="modal" style="width:600px;max-height:80vh;overflow-y:auto">

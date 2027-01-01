@@ -199,7 +199,11 @@ const ui = {
   sphTo: 0 as number,
   sphKind: '' as string,
   priceSpiritId: '' as string,
-  clearanceItemId: '' as string
+  clearanceItemId: '' as string,
+  /** 导出库存表：全部 / 仅当前筛选 */
+  exportScope: 'all' as 'all' | 'filtered',
+  /** 导出库存表：余额为 0 的酒品是否保留 */
+  exportZero: 'hide' as 'hide' | 'show'
 };
 
 let cachedSeries: Record<string, number[]> | null = null;
@@ -2257,7 +2261,7 @@ function bind(): void {
     } else if (target.dataset.i18n === 'backupBtn') {
       openBackupDialog();
     } else if (target.dataset.i18n === 'exportBtn') {
-      exportCurrentView();
+      openExportDialog();
     }
   });
 
@@ -2856,6 +2860,37 @@ function bind(): void {
   }
 
   el('#backupClose').addEventListener('click', closeBackupDialog);
+
+  // ===== 导出库存表：范围 + 余额为 0 的显示方式 =====
+  function closeExportDialog(): void {
+    el('#exportMask').hidden = true;
+  }
+
+  el('#exportClose').addEventListener('click', closeExportDialog);
+  el('#exportCancel').addEventListener('click', closeExportDialog);
+  el('#exportScopeChips').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-exp-scope]');
+    if (!chip) return;
+    ui.exportScope = chip.dataset.expScope === 'filtered' ? 'filtered' : 'all';
+    renderExportDialog();
+  });
+  el('#exportZeroChips').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-exp-zero]');
+    if (!chip) return;
+    ui.exportZero = chip.dataset.expZero === 'show' ? 'show' : 'hide';
+    renderExportDialog();
+  });
+  el('#exportConfirm').addEventListener('click', () => {
+    const model = vm();
+    const list = exportCandidates();
+    if (list.length === 0) {
+      showToast(model.lang === 'zh' ? '当前设置没有可导出的酒品' : 'No rows to export');
+      return;
+    }
+    exportStockCsv(list);
+    el('#exportMask').hidden = true;
+    showToast(`${t(model, 'exportDone')} · ${list.length}`);
+  });
 
   el('#backupExportBtn').addEventListener('click', () => {
     const model = vm();
@@ -4368,13 +4403,43 @@ function statusLabelOf(model: ViewModel, product: Product): string {
     : t(model, status);
 }
 
-function exportCurrentView(): void {
+/** 导出候选：范围（全部 / 当前筛选）× 余额为 0 的酒品是否保留 */
+function exportCandidates(): Product[] {
   const model = vm();
-  const list = sortedFiltered(model);
-  if (list.length === 0) {
-    showToast(model.lang === 'zh' ? '当前筛选没有可导出的酒品' : 'No rows to export');
-    return;
-  }
+  const base = ui.exportScope === 'all' ? model.products : sortedFiltered(model);
+  if (ui.exportZero === 'show') return [...base];
+  return base.filter(product => {
+    const stock = stockOf(model, product.id);
+    return stock.totalBottles > 0 || stock.inTransit > 0;
+  });
+}
+
+function renderExportDialog(): void {
+  const model = vm();
+  const list = exportCandidates();
+  document.querySelectorAll<HTMLElement>('#exportScopeChips .chip').forEach(chip => {
+    chip.classList.toggle('on', chip.dataset.expScope === ui.exportScope);
+  });
+  document.querySelectorAll<HTMLElement>('#exportZeroChips .chip').forEach(chip => {
+    chip.classList.toggle('on', chip.dataset.expZero === ui.exportZero);
+  });
+  const zeroCount = model.products.filter(product => {
+    const stock = stockOf(model, product.id);
+    return stock.totalBottles === 0 && stock.inTransit === 0;
+  }).length;
+  const total = ui.exportScope === 'all' ? model.products.length : sortedFiltered(model).length;
+  el('#exportHint').textContent = model.lang === 'zh'
+    ? `将导出 ${list.length} 行（共 ${total} 款，余额为 0 的 ${zeroCount} 款${ui.exportZero === 'hide' ? '已排除' : '会保留'}）。`
+    : `Export ${list.length} of ${total} rows; ${zeroCount} zero-balance rows ${ui.exportZero === 'hide' ? 'excluded' : 'included'}.`;
+}
+
+function openExportDialog(): void {
+  renderExportDialog();
+  el('#exportMask').hidden = false;
+}
+
+function exportStockCsv(list: Product[]): void {
+  const model = vm();
   const header = [
     model.lang === 'zh' ? '分类' : 'Category',
     model.lang === 'zh' ? '酒品' : 'Product',
@@ -4385,6 +4450,8 @@ function exportCurrentView(): void {
     model.lang === 'zh' ? '在途' : 'Transit',
     model.lang === 'zh' ? '寄售' : 'Consignment',
     model.lang === 'zh' ? '总库存(瓶)' : 'Total bottles',
+    model.lang === 'zh' ? '待交付(瓶)' : 'To deliver',
+    model.lang === 'zh' ? '可售(瓶)' : 'Sellable',
     model.lang === 'zh' ? '平均成本(元/瓶)' : 'Avg cost',
     model.lang === 'zh' ? '参考价(元/瓶)' : 'Ref price',
     model.lang === 'zh' ? '库存金额(元)' : 'Stock value',
@@ -4395,6 +4462,7 @@ function exportCurrentView(): void {
     const stock = stockOf(model, product.id);
     const valueFen = stock.remainingCostFen;
     const pnl = (product.referencePriceFen - stock.averageCostFen) * stock.totalBottles;
+    const pending = pendingBottlesOf(model.salesOrders, model.products, product.id);
     return [
       t(model, `cat${product.category.charAt(0).toUpperCase()}${product.category.slice(1)}`),
       nameOf(product, model.lang),
@@ -4405,6 +4473,8 @@ function exportCurrentView(): void {
       stock.inTransit,
       stock.byWarehouse.consignment,
       stock.totalBottles,
+      pending,
+      stock.totalBottles - pending,
       (stock.averageCostFen / 100).toFixed(2),
       (product.referencePriceFen / 100).toFixed(2),
       (valueFen / 100).toFixed(2),
@@ -4414,7 +4484,6 @@ function exportCurrentView(): void {
   });
   const stamp = msToDate(Date.now());
   downloadCsv(model.lang === 'zh' ? `醇藏库存视图-${stamp}.csv` : `chuncang-stock-${stamp}.csv`, [header, ...rows]);
-  showToast(`${t(model, 'exportDone')} · ${list.length}`);
 }
 
 function openCompare(): void {
