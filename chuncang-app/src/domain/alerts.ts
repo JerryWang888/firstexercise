@@ -124,11 +124,22 @@ function makeAlert(
 
 function latestStocktake(entries: readonly LedgerEntry[], spiritId: string): LedgerEntry | undefined {
   let latest: LedgerEntry | undefined;
+  const reversed = reversedEntryIds(entries);
   for (const entry of entries) {
     if (entry.spiritId !== spiritId || entry.kind !== 'stocktake') continue;
+    if (reversed.has(entry.id)) continue;
     if (!latest || entry.occurredAt > latest.occurredAt) latest = entry;
   }
   return latest;
+}
+
+/** 被红冲/撤销过的原流水 ID 集合 */
+function reversedEntryIds(entries: readonly LedgerEntry[]): Set<string> {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.reversesEntryId) ids.add(entry.reversesEntryId);
+  }
+  return ids;
 }
 
 /** 纯函数：相同上下文必得相同结果 */
@@ -143,8 +154,10 @@ export function evaluateInventoryAlerts(ctx: AlertContext): InventoryAlert[] {
     const safety = product.safetyStockBottles;
     const demand = ctx.demandBottles[product.id] ?? 0;
     const lastOut = stock?.lastOutboundAt;
-    const lastActivity = Math.max(stock?.lastInboundAt ?? 0, lastOut ?? 0) || undefined;
-    const stale = lastActivity === undefined || ctx.now - lastActivity > (rules.find(r => r.key === 'slow')?.thresholdValue ?? 30) * DAY;
+    const slowRule = rules.find(r => r.key === 'slow');
+    const slowDays = slowRule?.thresholdValue ?? 30;
+    // 滞销只看“最近一次出库”，入库不算动销；超储只看库存量，与最近动作无关
+    const noOutbound = lastOut === undefined || ctx.now - lastOut > slowDays * DAY;
 
     // out / low 共用一段逻辑
     if (onHand === 0) {
@@ -184,8 +197,7 @@ export function evaluateInventoryAlerts(ctx: AlertContext): InventoryAlert[] {
       }));
     } else {
       const overRule = rules.find(r => r.key === 'over');
-      const slowRule = rules.find(r => r.key === 'slow');
-      if (overRule?.enabled && onHand >= safety * overRule.thresholdValue && stale) {
+      if (overRule?.enabled && onHand >= safety * overRule.thresholdValue) {
         alerts.push(makeAlert(ctx, {
           key: `${product.id}:over`,
           spiritId: product.id,
@@ -195,7 +207,7 @@ export function evaluateInventoryAlerts(ctx: AlertContext): InventoryAlert[] {
           thresholdBottles: safety * overRule.thresholdValue,
           createdAt: ctx.now
         }));
-      } else if (slowRule?.enabled && stale) {
+      } else if (slowRule?.enabled && noOutbound) {
         alerts.push(makeAlert(ctx, {
           key: `${product.id}:slow`,
           spiritId: product.id,

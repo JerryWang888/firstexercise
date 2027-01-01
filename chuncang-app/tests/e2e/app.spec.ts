@@ -100,7 +100,7 @@ test('库存与顶部搜索同步筛选真实商品', async ({ page }) => {
 
   await page.locator('#topSearch').fill('不存在的酒品XYZ');
   await expect(page.locator('#stockSearch')).toHaveValue('不存在的酒品XYZ');
-  await expect(page.locator('#tableBody tr')).toHaveCount(0);
+  await expect(page.locator('#tableBody')).toContainText('没有找到相关酒品');
 
   await page.locator('#topSearch').fill('');
   await expect(page.locator('#tableBody tr')).toHaveCount(50);
@@ -971,6 +971,8 @@ test('盘点备注不清零实盘，负数实盘被拒绝', async ({ page }) => 
   await expect(physical).toHaveValue(String(book + 2));
 
   const beforeSubmit = await snapshot(page);
+  // 有差异时提交需要二次确认
+  page.on('dialog', dialog => dialog.accept());
   await page.locator('[data-st-submit]').first().click();
   await expect(page.locator('#toast')).toContainText('已提交盘点');
   const afterSubmit = await snapshot(page);

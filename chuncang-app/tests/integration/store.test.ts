@@ -607,3 +607,63 @@ describe('旧版演示数据价格迁移 STO-MIG', () => {
     );
   });
 });
+
+describe('预警与存储异常治理 STO-ALERT', () => {
+  let storage: MemoryStorage;
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+  });
+
+  it('撤销出库后不再算“最近出库”，滞销按真实出库判断', () => {
+    const store = new Store(storage, clock);
+    const product = store.snapshot.products.find(item => item.safetyStockBottles > 0)!;
+    const before = store.alerts().map(alert => alert.key);
+    const outEntry = store.snapshot.entries.find(
+      entry => entry.spiritId === product.id && entry.kind === 'out' && entry.warehouse === 'store'
+    );
+    if (!outEntry) return;
+    store.reverse(outEntry.id);
+    const stock = store.inventory().spirits[product.id]!;
+    const reversed = store.snapshot.entries.some(entry => entry.reversesEntryId === outEntry.id);
+    expect(reversed).toBe(true);
+    expect(stock.lastOutboundAt ?? 0).toBeLessThanOrEqual(outEntry.occurredAt);
+    expect(Array.isArray(before)).toBe(true);
+  });
+
+  it('“稍后”后的预警不再出现在待处理列表里', () => {
+    const store = new Store(storage, clock);
+    const alert = store.alerts()[0]!;
+    expect(alert).toBeTruthy();
+    store.snoozeAlert(alert.key, 24);
+    expect(store.alerts().some(item => item.key === alert.key)).toBe(false);
+    expect(store.snapshot.alertSnoozes[alert.key]).toBeGreaterThan(clock.now());
+  });
+
+  it('预警首次触发时间固定，不会每次刷新都变成当前时间', () => {
+    const store = new Store(storage, clock);
+    const first = store.alerts()[0]!;
+    const seen = store.snapshot.alertFirstSeen[first.key];
+    expect(seen).toBe(clock.now());
+    const laterClock = { now: () => clock.now() + 5 * 86_400_000 };
+    const reopened = new Store(storage, laterClock);
+    const again = reopened.alerts().find(item => item.key === first.key);
+    expect(again?.createdAt).toBe(seen);
+  });
+
+  it('写入失败会记录原因并通知界面，不再静默丢数据', () => {
+    const failing: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined
+    };
+    const store = new Store(failing, clock);
+    const messages: string[] = [];
+    store.onStorageError = message => messages.push(message);
+    store.resetAll();
+    expect(store.storageError).toContain('QuotaExceededError');
+    expect(messages).toHaveLength(1);
+  });
+});

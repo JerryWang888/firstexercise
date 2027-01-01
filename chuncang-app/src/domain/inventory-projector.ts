@@ -35,6 +35,11 @@ export function projectInventory(entries: readonly LedgerEntry[]): Inventory {
   });
 
   const spirits: Record<string, SpiritStock> = {};
+  // 已被撤销/红冲的原流水不再算作“最近一次入库/出库”，避免撤销后周转与滞销仍按原时间判断
+  const reversed = new Set<string>();
+  for (const entry of ordered) {
+    if (entry.reversesEntryId) reversed.add(entry.reversesEntryId);
+  }
 
   for (const entry of ordered) {
     const stock = (spirits[entry.spiritId] ??= emptyStock(entry.spiritId));
@@ -48,6 +53,7 @@ export function projectInventory(entries: readonly LedgerEntry[]): Inventory {
 
     stock.remainingCostFen += entry.costDeltaFen;
 
+    if (reversed.has(entry.id)) continue;
     if (entry.bottlesDelta > 0 && entry.kind !== 'transfer-in' && entry.kind !== 'undo' && entry.kind !== 'reversal') {
       stock.lastInboundAt = entry.occurredAt;
     }

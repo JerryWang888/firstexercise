@@ -61,6 +61,10 @@ export interface AppState {
   alertConfigs: StoreAlertConfig[];
   /** 处理记录：alertKey → AlertHandle[] */
   alertHandles: Record<string, AlertHandle[]>;
+  /** 预警“稍后”到什么时候（毫秒时间戳） */
+  alertSnoozes: Record<string, number>;
+  /** 预警首次触发时间，用于展示真实发生时间 */
+  alertFirstSeen: Record<string, number>;
   settings: Settings;
   acknowledged: Record<string, number>;
   p0Seen: Record<string, number>;
@@ -113,6 +117,8 @@ function seed(now: number): AppState {
     stocktakeLines: [],
     alertConfigs: [],
     alertHandles: {},
+    alertSnoozes: {},
+    alertFirstSeen: {},
     settings: { lang: 'zh', watch: ['sp1', 'sp2'] },
     acknowledged: {},
     p0Seen: {},
@@ -198,7 +204,9 @@ function normalizeState(parsed: AppState): AppState {
       status: item.status ?? 'pending'
     })),
     approvalRequests: upgraded.approvalRequests ?? [],
-    importBatches: upgraded.importBatches ?? []
+    importBatches: upgraded.importBatches ?? [],
+    alertSnoozes: upgraded.alertSnoozes ?? {},
+    alertFirstSeen: upgraded.alertFirstSeen ?? {}
   };
 }
 
@@ -317,17 +325,38 @@ export class Store {
       if (pendingRestock || pendingClearance) handledKeys[key] = 'handled';
     }
     // 3. 调用 evaluateInventoryAlerts（内置 DEFAULT_ALERT_RULES 会被覆盖）
-    return sortAlerts(
-      evaluateInventoryAlerts({
-        products: this.state.products,
-        inventory: this.inventory(),
-        entries: this.state.entries,
-        demandBottles: this.state.demandBottles,
-        now,
-        storeId,
-        handledKeys
-      })
-    );
+    const evaluated = evaluateInventoryAlerts({
+      products: this.state.products,
+      inventory: this.inventory(),
+      entries: this.state.entries,
+      demandBottles: this.state.demandBottles,
+      now,
+      storeId,
+      handledKeys
+    });
+    // 4. “稍后”中的预警先不打扰；首次触发时间固定下来，不再每次刷新都显示当前时间
+    let changed = false;
+    const withSince: typeof evaluated = [];
+    for (const alert of evaluated) {
+      const snoozedUntil = this.state.alertSnoozes[alert.key] ?? 0;
+      if (snoozedUntil > now) continue;
+      const firstSeen = this.state.alertFirstSeen[alert.key];
+      if (firstSeen === undefined) {
+        this.state.alertFirstSeen[alert.key] = now;
+        changed = true;
+        withSince.push(alert);
+      } else {
+        withSince.push({ ...alert, createdAt: firstSeen });
+      }
+    }
+    if (changed) this.persistQuiet();
+    return sortAlerts(withSince);
+  }
+
+  /** “稍后”= 暂时不提醒（小时）；到期后重新按当前库存判断 */
+  snoozeAlert(key: string, hours: number): void {
+    this.state.alertSnoozes = { ...this.state.alertSnoozes, [key]: this.clock.now() + hours * 3_600_000 };
+    this.emit();
   }
 
   // ===== 盘点任务 =====
@@ -401,14 +430,16 @@ export class Store {
       const current = inventory.spirits[line.spiritId]?.byWarehouse[task.warehouse] ?? 0;
       if (current + line.diff < 0) throw new Error('STOCK_WOULD_GO_NEGATIVE');
       if (line.diff === 0) continue;
+      // 盘盈/盘亏按当前平均成本记账；零库存商品均价为 0，退回参考价，避免盘盈凭空产生浮盈
+      const avgCost = inventory.spirits[line.spiritId]?.averageCostFen ?? 0;
+      const unitCost = avgCost > 0 ? avgCost : product.referencePriceFen;
       const entry: LedgerEntry = {
         id: `e${this.nextId()}`,
         spiritId: line.spiritId,
         warehouse: task.warehouse,
         kind: 'stocktake',
         bottlesDelta: line.diff,
-        /** 盘盈：按平均成本记账（入库成本 = diff * avgCost）；盘亏：同理但负数 */
-        costDeltaFen: Math.round(line.diff * (inventory.spirits[line.spiritId]?.averageCostFen ?? product.referencePriceFen)),
+        costDeltaFen: Math.round(line.diff * unitCost),
         stocktakeTaskId: taskId,
         occurredAt: this.clock.now(),
         ...(line.note ? { note: line.note } : {})
@@ -688,8 +719,29 @@ export class Store {
   }
 
   private persist(): void {
-    this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    this.writeState();
   }
+
+  /** 只写盘、不通知订阅者，用于渲染过程中记录首次触发时间 */
+  private persistQuiet(): void {
+    this.writeState();
+  }
+
+  private writeState(): void {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      this.storageError = null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.storageError = message;
+      this.onStorageError?.(message);
+    }
+  }
+
+  /** 最近一次写入失败原因；null 表示正常 */
+  storageError: string | null = null;
+  onStorageError: ((message: string) => void) | null = null;
 
   private emit(): void {
     this.persist();

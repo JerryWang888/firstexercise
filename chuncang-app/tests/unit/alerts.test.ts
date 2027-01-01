@@ -51,9 +51,9 @@ describe('动态库存预警 ALT-U-001 ~ 008', () => {
     expect(alerts[0]).toMatchObject({ kind: 'low', level: 'P1', valueBottles: 9, thresholdBottles: 12 });
   });
 
-  it('补货高于安全库存后原预警自动解除', () => {
+  it('补货后低库存预警解除，但滞销仍按“无出库”判断', () => {
     const entries = [inbound(9)];
-    expect(evaluate(entries)).toHaveLength(1);
+    expect(evaluate(entries).map(alert => alert.kind)).toEqual(['low']);
 
     const received = receiveStock(projectInventory(entries), product, {
       warehouse: 'store',
@@ -64,7 +64,10 @@ describe('动态库存预警 ALT-U-001 ~ 008', () => {
     if (!received.ok) throw new Error(received.error.code);
 
     const after = [...entries, ...received.value];
-    expect(evaluate(after)).toHaveLength(0);
+    const kinds = evaluate(after).map(alert => alert.kind);
+    expect(kinds).not.toContain('low');
+    // 只有入库、从没出过货，仍应判定为滞销，入库不能清掉滞销预警
+    expect(kinds).toContain('slow');
   });
 
   it('零库存且存在待交付需求才产生 P0', () => {
@@ -86,10 +89,11 @@ describe('动态库存预警 ALT-U-001 ~ 008', () => {
     expect(withoutDemand[0]?.kind).toBe('low');
   });
 
-  it('超储需同时满足三倍安全库存与三十日无动销', () => {
+  it('超储只看库存量，不要求无动销', () => {
     const overstocked = [inbound(40, 60)];
     expect(evaluate(overstocked)[0]).toMatchObject({ kind: 'over', level: 'P2' });
 
+    // 昨天刚出过货，但库存仍是三倍安全库存，依然应报超储
     const recentlySold = [
       ...overstocked,
       {
@@ -102,7 +106,7 @@ describe('动态库存预警 ALT-U-001 ~ 008', () => {
         occurredAt: now - 2 * DAY
       }
     ];
-    expect(evaluate(recentlySold).some(alert => alert.kind === 'over')).toBe(false);
+    expect(evaluate(recentlySold).some(alert => alert.kind === 'over')).toBe(true);
   });
 
   it('盘点差异超过 5% 或 3 件产生 P1', () => {

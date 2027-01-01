@@ -78,6 +78,7 @@ const zh: Dict = {
   tabAlert: '预警',
   tabMarket: '行情',
   record: '记一笔',
+  appTitle: '醇藏——酒商专用库存经营助手',
   recordTitle: '记一笔',
   rIn: '入库',
   rOut: '出库',
@@ -374,6 +375,7 @@ const zh: Dict = {
   dealUnitPrice: '成交单价',
   corruptBanner: '本地数据损坏：现在看到的是演示数据，你的原始数据已单独备份（可在“数据备份”里下载）。',
   corruptBarOpen: '打开数据备份',
+  storageWriteFailed: '本地存储写入失败：本次修改不会被保存，请先导出备份或清理浏览器存储空间。',
   // ===== 预警规则 =====
   ruleTitle: '预警规则',
   ruleSub: '总部默认 + 门店覆盖',
@@ -535,6 +537,7 @@ const en: Dict = {
   tabAlert: 'Alerts',
   tabMarket: 'Market',
   record: 'Log',
+  appTitle: 'ChunCang — Inventory & Sales Assistant',
   recordTitle: 'Log a record',
   rIn: 'Inbound',
   rOut: 'Outbound',
@@ -831,6 +834,7 @@ const en: Dict = {
   dealUnitPrice: 'Unit price',
   corruptBanner: 'Local data was corrupted: this is demo data. Your original content was backed up and can be downloaded from “Backup”.',
   corruptBarOpen: 'Open backup',
+  storageWriteFailed: 'Local storage write failed: this change will not be saved. Export a backup or free up browser storage.',
   // ===== Alert Rules =====
   ruleTitle: 'Alert Rules',
   ruleSub: 'HQ defaults + store overrides',

@@ -101,13 +101,16 @@ function intOf(node: HTMLInputElement): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
-/** 严格整数：空值按 0，非整数返回 null，不做静默取整 */
+/** 严格整数：空值按 0，非整数或超出业务上限返回 null，不做静默取整 */
+const MAX_QUANTITY = 1_000_000;
+
 function strictIntOf(node: HTMLInputElement): number | null {
   const value = node.value.trim();
   if (value === '') return 0;
   if (!/^\d+$/.test(value)) return null;
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
+  if (!Number.isSafeInteger(parsed) || parsed > MAX_QUANTITY) return null;
+  return parsed;
 }
 
 function errorKey(code: string): string {
@@ -153,6 +156,14 @@ function createStore(): Store {
 }
 
 const store = createStore();
+
+/** 写入失败必须让用户看见，不能静默丢数据 */
+store.onStorageError = (message) => {
+  const bar = document.querySelector<HTMLElement>('#storageBar');
+  if (!bar) return;
+  bar.style.display = 'flex';
+  bar.title = message;
+};
 
 const ui = {
   view: 'stock' as View,
@@ -343,6 +354,7 @@ function applyI18n(model: ViewModel): void {
     if (key) node.placeholder = t(model, key);
   });
   document.documentElement.lang = model.lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t(model, 'appTitle');
   document.querySelectorAll<HTMLElement>('.lang button').forEach(button => {
     button.classList.toggle('on', button.dataset.lang === model.lang);
   });
@@ -410,8 +422,18 @@ function sortedFiltered(model: ViewModel): Product[] {
     else if (ui.sort === 'pnl') {
       left = (a.referencePriceFen - stockOf(model, a.id).averageCostFen) * stockOf(model, a.id).totalBottles;
       right = (b.referencePriceFen - stockOf(model, b.id).averageCostFen) * stockOf(model, b.id).totalBottles;
-    } else if (ui.sort === 'status') { left = statusOf(model, a).charCodeAt(0); right = statusOf(model, b).charCodeAt(0); }
-    else { left = stockOf(model, a.id).totalBottles; right = stockOf(model, b.id).totalBottles; }
+    } else if (ui.sort === 'status') {
+      // 按“需要多紧急处理”排序：缺货/低库存 → 超储 → 滞销 → 正常
+      const rank: Record<StockStatus, number> = { low: 3, over: 2, slow: 1, ok: 0 };
+      left = rank[statusOf(model, a)];
+      right = rank[statusOf(model, b)];
+    } else if (ui.sort === 'wh') {
+      // 仓位：先按门店库存，再按仓库库存，确实与“数量”不同
+      const sa = stockOf(model, a.id).byWarehouse;
+      const sb = stockOf(model, b.id).byWarehouse;
+      left = sa.store * 1000 + sa.warehouse;
+      right = sb.store * 1000 + sb.warehouse;
+    } else { left = stockOf(model, a.id).totalBottles; right = stockOf(model, b.id).totalBottles; }
     return (left - right) * dir;
   });
   return list;
@@ -426,7 +448,9 @@ function renderTable(model: ViewModel): void {
   if (ui.page > totalPages) ui.page = totalPages;
   const start = (ui.page - 1) * PAGE_SIZE;
   const pageSlice = list.slice(start, start + PAGE_SIZE);
-  el('#tableBody').innerHTML = pageSlice.map(product => tableRowHtml(model, product, ui.selected === product.id)).join('');
+  el('#tableBody').innerHTML = pageSlice.length > 0
+    ? pageSlice.map(product => tableRowHtml(model, product, ui.selected === product.id)).join('')
+    : `<tr><td colspan="99"><div class="empty"><b>${t(model, ui.q.trim() ? 'searchEmpty' : 'emptyStock')}</b></div></td></tr>`;
   el('#tableCount').textContent = `${total} ${model.lang === 'zh' ? '条' : 'items'} · 第 ${ui.page}/${totalPages} 页`;
   el('#cmpCount').textContent = String(ui.compare.length);
   // 分页控件
@@ -589,6 +613,29 @@ function renderAll(): void {
   renderPanel();
   applyMode();
   syncRecord(false);
+  applyA11y();
+}
+
+/** 给没有 label 的控件补 aria-label，并给纯图标按钮补无障碍名称 */
+function applyA11y(): void {
+  document.querySelectorAll<HTMLElement>('input,select,textarea').forEach(node => {
+    if (node.getAttribute('aria-label') || node.getAttribute('aria-labelledby')) return;
+    const id = node.id;
+    const explicit = id ? document.querySelector(`label[for="${id}"]`) : null;
+    const candidates = [
+      explicit?.textContent?.trim(),
+      node.getAttribute('placeholder') ?? undefined,
+      node.closest('.fld,.field,.f-row')?.querySelector('label,span,b')?.textContent?.trim(),
+      node.getAttribute('title') ?? undefined
+    ];
+    const text = candidates.find(value => !!value);
+    if (text) node.setAttribute('aria-label', text);
+  });
+  document.querySelectorAll<HTMLElement>('.icon-btn,.m-close,.sheet-h .x').forEach(node => {
+    if (node.getAttribute('aria-label')) return;
+    const text = node.getAttribute('title') ?? node.textContent?.trim();
+    if (text) node.setAttribute('aria-label', text);
+  });
 }
 
 function renderSales(model: ViewModel): void {
@@ -698,6 +745,16 @@ function renderStocktake(model: ViewModel): void {
       if (currentRole !== 'boss') {
         submitStocktakeApprovals(taskId);
         return;
+      }
+      // 有差异时先二次确认：直接提交会立刻改库存并生成流水
+      const lines = store.snapshot.stocktakeLines.filter(line => line.taskId === taskId);
+      const diffs = lines.filter(line => line.diff !== 0);
+      if (diffs.length > 0) {
+        const net = diffs.reduce((sum, line) => sum + line.diff, 0);
+        const ok = confirm(model.lang === 'zh'
+          ? `本次盘点有 ${diffs.length} 款存在差异，净差异 ${net >= 0 ? '+' : ''}${net} 瓶。\n提交后会立即调整库存并生成差异流水，确认提交？`
+          : `${diffs.length} product(s) differ, net ${net >= 0 ? '+' : ''}${net} bottles. Stock will be adjusted immediately. Submit?`);
+        if (!ok) return;
       }
       try {
         const entries = store.submitStocktakeTask(taskId);
@@ -1465,9 +1522,10 @@ function renderP0(alert: ReturnType<typeof store.alerts>[number]): void {
 
 function maybeShowP0(): void {
   const now = Date.now();
+  // 只对仍未处理的 P0 强提醒：已忽略/已处理的、以及“稍后”中的不再弹窗
   const alert = store
     .alerts()
-    .find(item => item.level === 'P0' && now - (store.p0Seen[item.key] ?? 0) > DAY);
+    .find(item => item.level === 'P0' && item.status === 'open' && now - (store.p0Seen[item.key] ?? 0) > DAY);
   if (!alert) return;
   store.markP0Seen(alert.key);
   renderP0(alert);
@@ -1486,6 +1544,7 @@ function renderP1(alert: ReturnType<typeof store.alerts>[number]): void {
   };
   el('#p1Later').onclick = () => {
     hide();
+    store.snoozeAlert(alert.key, 24);
     showToast(t(model, 'laterState'));
   };
   el('#p1Mute').onclick = () => {
@@ -1974,6 +2033,7 @@ function bind(): void {
       if (action.dataset.act === 'view') {
         openDetail(alert.spiritId);
       } else if (action.dataset.act === 'later') {
+        store.snoozeAlert(alert.key, 24);
         showToast(t(model, 'laterState'));
       } else if (action.dataset.act === 'mute') {
         store.acknowledge(alert.key);

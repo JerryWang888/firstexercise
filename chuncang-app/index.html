@@ -25,6 +25,9 @@
   <span data-i18n="corruptBanner">本地数据损坏：现在看到的是演示数据，你的原始数据已单独备份（可在“数据备份”里下载）。</span>
   <button class="btn-ghost sm" id="corruptBarBtn" data-i18n="corruptBarOpen" style="color:#fff;border-color:rgba(255,255,255,.55);white-space:nowrap">打开数据备份</button>
 </div>
+<div id="storageBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a1f1f;color:#fff;padding:10px 12px;font-size:13px;line-height:1.4;align-items:center;gap:10px">
+  <span data-storage-text data-i18n="storageWriteFailed">本地存储写入失败：本次修改不会被保存，请先导出备份或清理浏览器存储空间。</span>
+</div>
 <div class="app">
   <!-- 顶栏 -->
   <header class="topbar">
@@ -55,7 +58,7 @@
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
         <span data-i18n="localRefresh">本地刷新</span>
       </button>
-      <button class="btn-gold" id="deskRecordBtn">＋ 记一笔</button>
+      <button class="btn-gold" id="deskRecordBtn">＋ <span data-i18n="record">记一笔</span></button>
       <button class="btn-ghost sm" id="themeToggle" data-i18n="themeToggle" style="margin-left:8px">明亮</button>
       <select id="roleSelect" class="role-select" data-i18n-title="roleSelect">
         <option value="boss" data-i18n="roleBoss">老板</option>
