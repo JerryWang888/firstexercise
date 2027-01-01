@@ -1257,3 +1257,47 @@ test('导出库存表可选范围与余额为 0 的显示方式', async ({ page 
   await expect(page.locator('#exportMask')).toBeHidden();
   await expect(page.locator('#toast')).toContainText('CSV');
 });
+
+test('记一笔入库里能新建商品并自动选用', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="in"]').click();
+  // 酒品下拉第一项「＋ 新建商品…」直接打开表单，不用先去找按钮
+  await page.locator('#recSpirit').selectOption('__new__');
+  await expect(page.locator('#productMask')).toBeVisible();
+
+  // 弹窗里的校验提示必须在弹窗之上可见（此前 toast z-index 低于弹窗，等于没提示）
+  const [toastZ, maskZ] = await page.evaluate(() => [
+    Number(getComputedStyle(document.querySelector('#toast')!).zIndex),
+    Number(getComputedStyle(document.querySelector('#productMask')!).zIndex)
+  ]);
+  expect(toastZ).toBeGreaterThan(maskZ);
+  await page.locator('#productName').fill('测试入库新酒');
+  await page.locator('#productSave').click();
+  await expect(page.locator('#toast')).toHaveClass(/on/);
+  await expect(page.locator('#productMask')).toBeVisible();
+
+  // 补齐参考售价后保存，回到记一笔并自动选中新商品
+  await page.locator('#productRefPrice').fill('100');
+  await page.locator('#productSave').click();
+  await expect(page.locator('#productMask')).toBeHidden();
+  const created = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('chuncang.state.v2')!);
+    return state.products.find((item: any) => item.nameZh === '测试入库新酒');
+  });
+  expect(created).toBeTruthy();
+  await expect(page.locator('#recSpirit')).toHaveValue(created.id);
+
+  // 接着录入库，流水记在新商品上
+  await page.locator('#recCase').fill('1');
+  await page.locator('#recPrice').fill('100');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+  const after = await snapshot(page);
+  const added = after.entries.filter((entry: any) => entry.spiritId === created.id);
+  expect(added).toHaveLength(1);
+  expect(added[0].bottlesDelta).toBe(created.bottlesPerCase);
+  expect(after.products).toHaveLength(before.products.length + 1);
+});

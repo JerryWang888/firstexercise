@@ -994,10 +994,14 @@ function renderClearance(model: ViewModel): void {
 }
 
 /* ---------- 记一笔 ---------- */
+/** 酒品下拉里的「新建商品」占位值，选中即打开新建商品表单 */
+const NEW_PRODUCT_VALUE = '__new__';
+
 function fillRecord(model: ViewModel): void {
   const spirit = select('#recSpirit');
   const keepSpirit = spirit.value;
-  spirit.innerHTML = recordOptionHtml(model);
+  spirit.innerHTML =
+    `<option value="${NEW_PRODUCT_VALUE}">${t(model, 'newProductOption')}</option>` + recordOptionHtml(model);
   if (keepSpirit && model.products.some(product => product.id === keepSpirit)) {
     spirit.value = keepSpirit;
   } else if (model.products[0]) {
@@ -1019,7 +1023,10 @@ function fillRecord(model: ViewModel): void {
 }
 
 function recordProduct(model: ViewModel): Product | undefined {
-  return productById(model, select('#recSpirit').value) ?? model.products[0];
+  const id = select('#recSpirit').value;
+  // 选的是「新建商品」占位项时不能回退到第一款酒，否则会把流水记到别的商品上
+  if (id === NEW_PRODUCT_VALUE) return undefined;
+  return productById(model, id) ?? model.products[0];
 }
 
 function recordQuantity(product: Product): number {
@@ -1177,6 +1184,8 @@ function saveRecordProduct(event: SubmitEvent): void {
     ...(barcode ? { barcode } : {})
   });
   closeProductForm();
+  // 先按最新商品列表重建下拉，新商品才会成为一个可选中的真正选项
+  fillRecord(vm());
   select('#recSpirit').value = product.id;
   ui.priceContext = '';
   syncRecord(true);
@@ -1238,7 +1247,10 @@ function submitRecord(): void {
   }
   const draft = captureRecordDraft();
   const product = productById(model, draft.spiritId);
-  if (!product) return;
+  if (!product) {
+    showToast(model.lang === 'zh' ? '请先选择酒品，或点「＋ 新建商品」' : 'Pick a product or create a new one first');
+    return;
+  }
   const quantity = draftQuantity(draft, product);
 
   // 销售角色不能直接做出入库/调拨/报损，避免绕过销售单与审批
@@ -2185,6 +2197,10 @@ function bind(): void {
   ['recSpirit', 'recWh', 'recTo', 'recCase', 'recBottle', 'recPrice'].forEach(id => {
     input(`#${id}`).addEventListener('input', () => syncRecord(false));
     input(`#${id}`).addEventListener('change', () => syncRecord(false));
+  });
+  // 酒品下拉里选中「新建商品」时直接打开新建表单
+  select('#recSpirit').addEventListener('change', () => {
+    if (select('#recSpirit').value === NEW_PRODUCT_VALUE) openProductForm();
   });
   el('#recSubmit').addEventListener('click', submitRecord);
   el('#newProductBtn').addEventListener('click', openProductForm);
