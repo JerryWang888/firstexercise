@@ -260,6 +260,8 @@ test('延迟摄像头拒绝不会清空已确认的照片入库信息', async ({
   await expect(page.locator('#photoName')).toHaveCount(1);
   await expect(page.locator('#photoName')).toHaveValue(product.nameZh);
   await page.locator('#photoAddBtn').click();
+  await expect(page.locator('[data-photo-pick]').first()).toBeVisible();
+  await page.locator('[data-photo-pick]', { hasText: product.nameZh }).first().click();
   await expect(page.locator('#photoMask')).toBeHidden();
   await expect(page.locator('#recordSheet')).toHaveClass(/on/);
   await expect(page.locator('#recSpirit')).toHaveValue(product.id);
@@ -280,7 +282,7 @@ test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
     (input as HTMLInputElement).files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, csv);
-  await expect(page.locator('#importPreviewBody')).toContainText('1 条有效');
+  await expect(page.locator('#importPreviewBody')).toContainText('1 条新建');
   await page.locator('#importConfirmBtn').click();
   await expect(page.locator('#toast')).toContainText('90 瓶库存');
 
@@ -294,6 +296,97 @@ test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
     ['transit', 6],
     ['consignment', 12]
   ]);
+});
+
+test('导入同名商品可合并库存，并可在数据备份里回滚批次', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const product = before.products[0];
+  const catZh: Record<string, string> = { baijiu: '白酒', wine: '红酒', whisky: '洋酒', beer: '啤酒' };
+  const header = '酒品名称,品牌,品类(白酒/红酒/洋酒/啤酒),规格,每件瓶数,安全库存(瓶),参考售价(元),门店库存(瓶),仓库库存(瓶),在途库存(瓶),寄售库存(瓶)';
+  const csv = `${header}\n${product.nameZh},${product.brandZh ?? ''},${catZh[product.category]},${product.spec ?? ''},${product.bottlesPerCase},0,100,3,0,0,0`;
+
+  await page.locator('#entryImport').click();
+  await page.locator('#importFileInput').evaluate((input, content) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([content], 'merge.csv', { type: 'text/csv' }));
+    (input as HTMLInputElement).files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, csv);
+
+  await expect(page.locator('#importPreviewBody')).toContainText('库存中已存在同款酒品');
+  await expect(page.locator('#importConfirmBtn')).toBeDisabled();
+  await page.locator('#importDuplicateMode').selectOption('merge');
+  await expect(page.locator('#importPreviewBody')).toContainText('同名商品，合并库存');
+  await expect(page.locator('#importConfirmBtn')).toBeEnabled();
+  await page.locator('#importConfirmBtn').click();
+  await expect(page.locator('#toast')).toContainText('合并 1 款');
+
+  const merged = await snapshot(page);
+  const entries = merged.entries.filter(
+    (entry: any) => entry.spiritId === product.id && String(entry.note ?? '').includes('批量导入')
+  );
+  expect(entries).toHaveLength(1);
+  expect(entries[0].bottlesDelta).toBe(3);
+  expect(merged.products.filter((item: any) => item.nameZh === product.nameZh)).toHaveLength(1);
+  expect(merged.importBatches).toHaveLength(1);
+
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator('#entryBackup').click();
+  await expect(page.locator('#backupMask')).toBeVisible();
+  await page.locator('[data-batch-rollback]').first().click();
+  await expect(page.locator('#toast')).toContainText('批次已回滚');
+
+  const rolledBack = await snapshot(page);
+  expect(rolledBack.importBatches).toHaveLength(0);
+  expect(rolledBack.entries.some((entry: any) => entry.id === entries[0].id)).toBe(false);
+  expect(rolledBack.products.some((item: any) => item.id === product.id)).toBe(true);
+});
+
+test('数据备份可导出 JSON，非法备份不改动数据', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+
+  await page.locator('#entryBackup').click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#backupExportBtn').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.json$/);
+
+  await page.locator('#backupFileInput').evaluate(input => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['{"schemaVersion":1}'], 'bad.json', { type: 'application/json' }));
+    (input as HTMLInputElement).files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#backupRestoreStatus')).toContainText('未修改任何数据');
+  const after = await snapshot(page);
+  expect(after.products.length).toBe(before.products.length);
+  expect(after.entries.length).toBe(before.entries.length);
+});
+
+test('有订单的客户删除改为停用并保留历史，可恢复启用', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+  const customer = state.customers.find((item: any) =>
+    state.salesOrders.some((order: any) => order.customerId === item.id)
+  );
+  expect(customer).toBeTruthy();
+
+  await page.locator('[data-view="customer"]').click();
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator(`[data-cu-act="del"][data-cu="${customer.id}"]`).click();
+  await expect(page.locator('#toast')).toContainText('客户已停用');
+
+  const archived = await snapshot(page);
+  expect(archived.customers.find((item: any) => item.id === customer.id).archived).toBe(true);
+  expect(archived.salesOrders.some((order: any) => order.customerId === customer.id)).toBe(true);
+  await expect(page.locator(`[data-cu-act="restore"][data-cu="${customer.id}"]`)).toBeVisible();
+
+  await page.locator(`[data-cu-act="restore"][data-cu="${customer.id}"]`).click();
+  await expect(page.locator('#toast')).toContainText('客户已恢复');
+  const restored = await snapshot(page);
+  expect(restored.customers.find((item: any) => item.id === customer.id).archived).toBe(false);
 });
 
 test('CSV 导入拦截空名称、非法数量、异常库存与重复酒品', async ({ page }) => {

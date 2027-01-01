@@ -37,6 +37,8 @@
       <div class="btn-ghost tbl-tools" id="deskTools">
         <button data-i18n="importBtn">批量导入</button>
         <span style="opacity:.3">|</span>
+        <button data-i18n="backupBtn">数据备份</button>
+        <span style="opacity:.3">|</span>
         <button data-i18n="exportBtn">导出视图</button>
         <span style="opacity:.3">|</span>
         <button id="helpBtn" data-i18n="thresholds">阈值说明</button>
@@ -98,6 +100,10 @@
       <button class="entry-btn entry-secondary" id="entryDemo">
         <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
         <span data-i18n="entryDemo">使用演示数据体验</span>
+      </button>
+      <button class="entry-btn entry-secondary" id="entryBackup">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg>
+        <span data-i18n="backupBtn">数据备份</span>
       </button>
     </div>
 
@@ -460,6 +466,18 @@
       <div class="sph-title" data-i18n="logTitle">操作日志</div>
       <button class="btn-ghost sm" id="logClose" data-i18n="close">关闭</button>
     </div>
+    <div class="log-tools">
+      <select id="logFilter">
+        <option value="all" data-i18n="logFilterAll">全部日志</option>
+        <option value="in">入库 / 退货 / 到货</option>
+        <option value="out">出库 / 清货 / 破损</option>
+        <option value="move">调拨</option>
+        <option value="stocktake">盘点</option>
+        <option value="approval">审批</option>
+        <option value="import">导入</option>
+      </select>
+      <button class="btn-ghost sm" id="logExportBtn" data-i18n="logExport">导出日志</button>
+    </div>
     <div class="log-body" id="logBody"></div>
   </div>
 
@@ -670,6 +688,44 @@
       </div>
     </div>
   </div>
+
+  <!-- 数据备份与恢复弹窗 -->
+  <div class="modal-mask" id="backupMask" hidden>
+    <div class="modal" style="width:600px;max-height:80vh;overflow-y:auto">
+      <div class="modal-head">
+        <div style="font-weight:600" data-i18n="backupTitle">数据备份与恢复</div>
+        <button class="btn-ghost sm" id="backupClose" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="backup-section">
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="backupExportTitle">导出全量备份</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupExportHint">包含库存、流水、订单、客户、盘点、预警处理记录和操作日志，保存为 JSON 文件。</div>
+          <button class="btn-primary sm" id="backupExportBtn" data-i18n="backupExport">下载备份文件</button>
+        </div>
+        <div class="backup-section">
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="backupRestoreTitle">从备份恢复</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupRestoreHint">导入之前导出的 JSON 备份，会覆盖当前全部业务数据。</div>
+          <input type="file" id="backupFileInput" accept=".json,application/json" style="font-size:12px">
+          <div id="backupRestoreStatus" class="dim" style="font-size:11px;margin-top:4px"></div>
+        </div>
+        <div class="backup-section" id="backupCorruptSection" hidden>
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="backupCorruptTitle">损坏数据备份</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupCorruptHint">检测到本地数据损坏时，原始内容已保留，可下载后人工排查。</div>
+          <button class="btn-ghost sm" id="backupCorruptBtn" data-i18n="backupCorruptDownload">下载损坏数据</button>
+        </div>
+        <div class="backup-section">
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="backupBatchTitle">导入批次</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupBatchHint">回滚会删除该批次导入的流水和新建商品；若批次商品已有后续出入库，则不允许回滚。</div>
+          <div id="backupBatchList"></div>
+        </div>
+        <div class="backup-section">
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="backupResetTitle">重置数据</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupResetHint">把业务数据恢复为演示数据，操作前请先导出备份。</div>
+          <button class="btn-danger sm" id="backupResetBtn" data-i18n="backupReset">重置为演示数据</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- 底部导航 -->
@@ -816,6 +872,9 @@
           <label class="field-b product-field-wide"><span data-i18n="productSpec">规格</span>
             <input id="productSpec" type="text" maxlength="60" placeholder="500ml" autocomplete="off">
           </label>
+          <label class="field-b product-field-wide"><span data-i18n="productBarcode">条码</span>
+            <input id="productBarcode" type="text" maxlength="40" placeholder="6901234567890" autocomplete="off">
+          </label>
           <label class="field-b"><span data-i18n="productBpc">每件瓶数 *</span>
             <input id="productBpc" type="number" required min="1" step="1" value="6">
           </label>
@@ -867,7 +926,9 @@
 
 <!-- P1 卡片 -->
 <div class="p1pop" id="p1pop">
-  <div class="hd"><span class="badge p1">P1</span><span id="p1Type"></span><span style="margin-left:auto" id="p1Time"></span></div>
+  <div class="hd"><span class="badge p1">P1</span><span id="p1Type"></span><span style="margin-left:auto" id="p1Time"></span>
+    <button class="p1-close" id="p1Close" aria-label="关闭">✕</button>
+  </div>
   <div class="tt" id="p1Title"></div>
   <div class="rr" id="p1Reason"></div>
   <div class="ac">

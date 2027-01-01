@@ -444,3 +444,113 @@ describe('正式版业务回归 STO-BIZ', () => {
     expect(store.snapshot.clearanceItems.find(entry => entry.id === over.id)!.status).toBe('pending');
   });
 });
+
+describe('Store 数据安全 STO-D', () => {
+  let storage: MemoryStorage;
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+  });
+
+  it('有订单的客户停用后保留，可恢复，历史订单不丢客户名', () => {
+    const store = new Store(storage, clock);
+    const customer = store.snapshot.customers[0]!;
+    const ordersBefore = store.snapshot.salesOrders.filter(order => order.customerId === customer.id).length;
+    expect(ordersBefore).toBeGreaterThan(0);
+
+    store.archiveCustomer(customer.id);
+    const archived = store.snapshot.customers.find(item => item.id === customer.id)!;
+    expect(archived.archived).toBe(true);
+    expect(store.snapshot.salesOrders.filter(order => order.customerId === customer.id).length).toBe(ordersBefore);
+
+    store.restoreCustomer(customer.id);
+    expect(store.snapshot.customers.find(item => item.id === customer.id)!.archived).toBe(false);
+  });
+
+  it('导入批次回滚删除该批次流水与新建商品，有后续流水时拒绝', () => {
+    const store = new Store(storage, clock);
+    const product = {
+      id: 'import_batch_1',
+      nameZh: '批次测试酒',
+      nameEn: 'Batch test',
+      category: 'baijiu' as const,
+      bottlesPerCase: 6,
+      referencePriceFen: 10_000,
+      safetyStockBottles: 0
+    };
+    store.importProducts([product]);
+    const received = receiveStock(store.inventory(), product, {
+      warehouse: 'store',
+      cases: 0,
+      bottles: 12,
+      unitCostFen: 8_000
+    }, { now: NOW, nextId: () => store.nextId() });
+    expect(received.ok).toBe(true);
+    const entries = received.ok ? received.value : [];
+    store.commit(entries);
+    const batch = store.addImportBatch({
+      createdAt: NOW,
+      fileName: 'batch.csv',
+      productIds: [product.id],
+      mergedProductIds: [],
+      entryIds: entries.map(entry => entry.id)
+    });
+
+    store.rollbackImportBatch(batch.id);
+    expect(store.snapshot.products.some(item => item.id === product.id)).toBe(false);
+    expect(store.snapshot.entries.some(entry => entry.id === entries[0]!.id)).toBe(false);
+    expect(store.snapshot.importBatches).toHaveLength(0);
+
+    const product2 = { ...product, id: 'import_batch_2' };
+    store.importProducts([product2]);
+    const received2 = receiveStock(store.inventory(), product2, {
+      warehouse: 'store', cases: 0, bottles: 6, unitCostFen: 9_000
+    }, { now: NOW, nextId: () => store.nextId() });
+    const entries2 = received2.ok ? received2.value : [];
+    store.commit(entries2);
+    const batch2 = store.addImportBatch({
+      createdAt: NOW,
+      fileName: 'batch2.csv',
+      productIds: [product2.id],
+      mergedProductIds: [],
+      entryIds: entries2.map(entry => entry.id)
+    });
+    const later = receiveStock(store.inventory(), product2, {
+      warehouse: 'store', cases: 0, bottles: 1, unitCostFen: 9_500
+    }, { now: NOW + 60_000, nextId: () => store.nextId() });
+    store.commit(later.ok ? later.value : []);
+    expect(() => store.rollbackImportBatch(batch2.id)).toThrow('BATCH_HAS_ACTIVITY');
+    expect(store.snapshot.products.some(item => item.id === product2.id)).toBe(true);
+  });
+
+  it('恢复备份校验格式，非法备份不改动数据；重置回到演示数据', () => {
+    const store = new Store(storage, clock);
+    const before = store.snapshot.products.length;
+    expect(() => store.restoreBackup({ schemaVersion: 1 })).toThrow('INVALID_BACKUP');
+    expect(store.snapshot.products.length).toBe(before);
+
+    const backup = JSON.parse(JSON.stringify(store.snapshot));
+    backup.products = backup.products.slice(0, 1);
+    store.restoreBackup(backup);
+    expect(store.snapshot.products).toHaveLength(1);
+
+    store.resetAll();
+    expect(store.snapshot.products.length).toBe(before);
+  });
+
+  it('外部写入后 reloadFromStorage 重新加载，避免多标签互相覆盖', () => {
+    const store = new Store(storage, clock);
+    const other = new Store(storage, clock);
+    other.addProduct({
+      nameZh: '多标签测试酒',
+      nameEn: 'Multi tab',
+      category: 'wine',
+      bottlesPerCase: 6,
+      referencePriceFen: 100,
+      safetyStockBottles: 0
+    });
+    expect(store.snapshot.products.some(item => item.nameZh === '多标签测试酒')).toBe(false);
+    expect(store.reloadFromStorage()).toBe(true);
+    expect(store.snapshot.products.some(item => item.nameZh === '多标签测试酒')).toBe(true);
+  });
+});

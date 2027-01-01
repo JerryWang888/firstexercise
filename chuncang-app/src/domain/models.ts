@@ -12,6 +12,8 @@ export interface Product {
   brandZh?: string;
   brandEn?: string;
   spec?: string;
+  /** 商品条形码（EAN/UPC 等），扫码优先匹配 */
+  barcode?: string;
   /** 360 日手工录入/演示批价，用于波动率计算 */
   priceSeriesFen?: number[];
 }
@@ -111,6 +113,8 @@ export interface Customer {
   /** 累计已实现毛利（报表用），由 projector 实时计算，不直接存 */
   note?: string;
   createdAt: number;
+  /** 有历史订单的客户停用而不是删除，保留订单归属 */
+  archived?: boolean;
 }
 
 export type SalesOrderStatus = 'pending' | 'shipped' | 'reversed' | 'cancelled';

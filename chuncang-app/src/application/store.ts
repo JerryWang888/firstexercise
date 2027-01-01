@@ -35,6 +35,15 @@ export interface Settings {
   watch: string[];
 }
 
+export interface ImportBatch {
+  id: string;
+  createdAt: number;
+  fileName: string;
+  productIds: string[];
+  mergedProductIds: string[];
+  entryIds: string[];
+}
+
 export interface AppState {
   schemaVersion: number;
   products: Product[];
@@ -45,6 +54,7 @@ export interface AppState {
   restockOrders: RestockOrder[];
   clearanceItems: ClearanceItem[];
   approvalRequests: ApprovalRequest[];
+  importBatches: ImportBatch[];
   stocktakeTasks: StocktakeTask[];
   stocktakeLines: StocktakeLine[];
   /** 门店级预警规则覆盖 */
@@ -58,7 +68,7 @@ export interface AppState {
   seq: number;
 }
 
-const STORAGE_KEY = 'chuncang.state.v2';
+export const STORAGE_KEY = 'chuncang.state.v2';
 
 function computeDemandBottles(
   products: readonly Product[],
@@ -98,6 +108,7 @@ function seed(now: number): AppState {
     restockOrders: [],
     clearanceItems: [],
     approvalRequests: [],
+    importBatches: [],
     stocktakeTasks: [],
     stocktakeLines: [],
     alertConfigs: [],
@@ -129,6 +140,26 @@ function isValidState(value: unknown): value is AppState {
   );
 }
 
+function normalizeState(parsed: AppState): AppState {
+  return {
+    ...parsed,
+    schemaVersion: 7,
+    p0Seen: parsed.p0Seen ?? {},
+    demandBottles: parsed.demandBottles ?? {},
+    restockOrders: (parsed.restockOrders ?? []).map(order => ({
+      ...order,
+      status: order.status ?? 'pending'
+    })),
+    clearanceItems: (parsed.clearanceItems ?? []).map(item => ({
+      ...item,
+      warehouse: item.warehouse ?? 'warehouse',
+      status: item.status ?? 'pending'
+    })),
+    approvalRequests: parsed.approvalRequests ?? [],
+    importBatches: parsed.importBatches ?? []
+  };
+}
+
 export class Store {
   private state: AppState;
   private listeners = new Set<() => void>();
@@ -145,29 +176,62 @@ export class Store {
     if (!raw) return seed(this.clock.now());
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (isValidState(parsed)) {
-        return {
-          ...parsed,
-          schemaVersion: 7,
-          p0Seen: parsed.p0Seen ?? {},
-          demandBottles: parsed.demandBottles ?? {},
-          restockOrders: (parsed.restockOrders ?? []).map(order => ({
-            ...order,
-            status: order.status ?? 'pending'
-          })),
-          clearanceItems: (parsed.clearanceItems ?? []).map(item => ({
-            ...item,
-            warehouse: item.warehouse ?? 'warehouse',
-            status: item.status ?? 'pending'
-          })),
-          approvalRequests: parsed.approvalRequests ?? []
-        };
-      }
+      if (isValidState(parsed)) return normalizeState(parsed);
     } catch {
       // 损坏数据不静默覆盖，保留原文由界面提示恢复
       throw new Error('STORAGE_CORRUPTED');
     }
     return seed(this.clock.now());
+  }
+
+  /** 其他标签页写入后重新加载，不反向写回以避免覆盖 */
+  reloadFromStorage(): boolean {
+    try {
+      this.state = this.load();
+      for (const listener of this.listeners) listener();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 从备份 JSON 恢复全部业务数据 */
+  restoreBackup(value: unknown): void {
+    if (!isValidState(value)) throw new Error('INVALID_BACKUP');
+    this.state = normalizeState(value);
+    this.emit();
+  }
+
+  /** 重置为演示数据（需用户明确确认） */
+  resetAll(): void {
+    this.state = seed(this.clock.now());
+    this.emit();
+  }
+
+  // ===== 导入批次与回滚 =====
+
+  addImportBatch(batch: Omit<ImportBatch, 'id'>): ImportBatch {
+    const record: ImportBatch = { id: `ib${this.nextId()}`, ...batch };
+    this.state.importBatches = [record, ...this.state.importBatches];
+    this.emit();
+    return record;
+  }
+
+  /** 回滚导入：仅当批次涉及的商品没有后续流水时允许，避免破坏后续业务 */
+  rollbackImportBatch(id: string): void {
+    const batch = this.state.importBatches.find(item => item.id === id);
+    if (!batch) throw new Error('BATCH_NOT_FOUND');
+    const entryIds = new Set(batch.entryIds);
+    const affected = [...batch.productIds, ...batch.mergedProductIds];
+    const hasLaterActivity = this.state.entries.some(entry =>
+      affected.includes(entry.spiritId) && !entryIds.has(entry.id) && entry.occurredAt > batch.createdAt
+    );
+    if (hasLaterActivity) throw new Error('BATCH_HAS_ACTIVITY');
+    this.state.entries = this.state.entries.filter(entry => !entryIds.has(entry.id));
+    const newProductIds = new Set(batch.productIds);
+    this.state.products = this.state.products.filter(product => !newProductIds.has(product.id));
+    this.state.importBatches = this.state.importBatches.filter(item => item.id !== id);
+    this.emit();
   }
 
   get snapshot(): AppState {
@@ -634,6 +698,17 @@ export class Store {
 
   deleteCustomer(id: string): void {
     this.state.customers = this.state.customers.filter(c => c.id !== id);
+    this.emit();
+  }
+
+  /** 停用客户：保留资料与历史订单归属 */
+  archiveCustomer(id: string): void {
+    this.state.customers = this.state.customers.map(c => (c.id === id ? { ...c, archived: true } : c));
+    this.emit();
+  }
+
+  restoreCustomer(id: string): void {
+    this.state.customers = this.state.customers.map(c => (c.id === id ? { ...c, archived: false } : c));
     this.emit();
   }
 

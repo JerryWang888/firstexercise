@@ -892,8 +892,8 @@ export function customerHtml(vm: ViewModel): string {
     const revenueFen = orders.reduce((s, o) => s + o.revenueFen, 0);
     const profitFen = orders.reduce((s, o) => s + o.grossProfitFen, 0);
     const name = vm.lang === 'zh' ? cu.nameZh : cu.nameEn ?? cu.nameZh;
-    return `<div class="cu-card">
-      <div class="cu-name">${esc(name)}</div>
+    return `<div class="cu-card${cu.archived ? ' archived' : ''}">
+      <div class="cu-name">${esc(name)}${cu.archived ? `<span class="st st-archived">${vm.lang === 'zh' ? '已停用' : 'Archived'}</span>` : ''}</div>
       ${cu.phone ? `<div class="cu-sub dim">${esc(cu.phone)}</div>` : ''}
       ${cu.note ? `<div class="cu-sub dim">${esc(cu.note)}</div>` : ''}
       <div class="cu-kpis">
@@ -903,7 +903,9 @@ export function customerHtml(vm: ViewModel): string {
       </div>
       <div class="cu-actions">
         <button class="btn-ghost sm" data-cu-act="edit" data-cu="${cu.id}">${t(vm, 'cuEdit')}</button>
-        <button class="btn-danger sm" data-cu-act="del" data-cu="${cu.id}">${t(vm, 'cuDelete')}</button>
+        ${cu.archived
+          ? `<button class="btn-ghost sm" data-cu-act="restore" data-cu="${cu.id}">${vm.lang === 'zh' ? '恢复启用' : 'Reactivate'}</button>`
+          : `<button class="btn-danger sm" data-cu-act="del" data-cu="${cu.id}">${vm.lang === 'zh' ? '停用/删除' : 'Archive/Delete'}</button>`}
       </div>
     </div>`;
   });
@@ -943,10 +945,12 @@ export function giftHtml(vm: ViewModel): string {
   return rows.length ? rows.join('') : `<div class="empty">${vm.lang === 'zh' ? '暂无提货卡' : 'No gift cards'}</div>`;
 }
 
-export function ledgerHtml(vm: ViewModel): string {
-  const list = vm.entries
+export function ledgerHtml(vm: ViewModel, limit = Number.POSITIVE_INFINITY): string {
+  const all = vm.entries
     .slice()
-    .sort((a, b) => b.occurredAt - a.occurredAt)
+    .sort((a, b) => b.occurredAt - a.occurredAt);
+  const list = all
+    .slice(0, limit)
     .map(entry => {
       const product = productById(vm, entry.spiritId);
       const name = product ? esc(nameOf(product, vm.lang)) : esc(entry.spiritId);
@@ -974,7 +978,10 @@ export function ledgerHtml(vm: ViewModel): string {
     .join('');
   return `<table class="ledger-table"><thead><tr>
     <th>时间</th><th>类型</th><th>酒品</th><th>仓位</th><th class="r">瓶数</th><th class="r">单价</th><th class="r">毛利</th><th>备注</th><th></th>
-  </tr></thead><tbody>${list}</tbody></table>`;
+  </tr></thead><tbody>${list}</tbody></table>` +
+    (all.length > limit
+      ? `<div style="text-align:center;padding:12px"><button class="btn-ghost sm" id="ledgerMoreBtn">${vm.lang === 'zh' ? `加载更多（已显示 ${limit}/${all.length}）` : `Load more (${limit}/${all.length})`}</button></div>`
+      : '');
 }
 
 // ===== 盘点任务 =====
