@@ -79,6 +79,15 @@ function intOf(node: HTMLInputElement): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
+/** 严格整数：空值按 0，非整数返回 null，不做静默取整 */
+function strictIntOf(node: HTMLInputElement): number | null {
+  const value = node.value.trim();
+  if (value === '') return 0;
+  if (!/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
 function errorKey(code: string): string {
   const map: Record<string, string> = {
     INVALID_QUANTITY: 'errorInvalidQuantity',
@@ -138,7 +147,8 @@ const ui = {
   sphFrom: 0 as number,
   sphTo: 0 as number,
   sphKind: '' as string,
-  priceSpiritId: '' as string
+  priceSpiritId: '' as string,
+  clearanceItemId: '' as string
 };
 
 let cachedSeries: Record<string, number[]> | null = null;
@@ -604,25 +614,108 @@ function renderStocktake(model: ViewModel): void {
   // 编辑实盘数量
   document.querySelectorAll<HTMLInputElement>('#stocktakeBody .st-physical').forEach(inp => {
     inp.addEventListener('change', () => {
-      store.updateStocktakeLine(inp.dataset.line!, Number(inp.value) || 0);
+      const raw = inp.value.trim();
+      if (!/^\d+$/.test(raw)) {
+        showToast(model.lang === 'zh' ? '实盘数量必须是大于等于 0 的整数' : 'Physical count must be a non-negative integer');
+        renderStocktake(model);
+        return;
+      }
+      try {
+        store.updateStocktakeLine(inp.dataset.line!, Number(raw));
+      } catch {
+        showToast(model.lang === 'zh' ? '实盘数量必须是大于等于 0 的整数' : 'Physical count must be a non-negative integer');
+        renderStocktake(model);
+      }
     });
   });
+  // 备注只更新备注，不影响实盘数量和差异
   document.querySelectorAll<HTMLInputElement>('#stocktakeBody .st-note').forEach(inp => {
     inp.addEventListener('change', () => {
-      store.updateStocktakeLine(inp.dataset.line!, 0, inp.value);
+      store.updateStocktakeNote(inp.dataset.line!, inp.value);
     });
   });
   // 提交盘点
   document.querySelectorAll<HTMLElement>('#stocktakeBody [data-st-submit]').forEach(btn => {
     btn.onclick = () => {
+      const taskId = btn.dataset.stSubmit!;
+      if (currentRole !== 'boss') {
+        submitStocktakeApprovals(taskId);
+        return;
+      }
       try {
-        const entries = store.submitStocktakeTask(btn.dataset.stSubmit!);
+        const entries = store.submitStocktakeTask(taskId);
         showToast(`已提交盘点，生成 ${entries.length} 条差异流水`);
       } catch (err) {
-        showToast(String(err));
+        showToast(stocktakeErrorText(model, err));
       }
     };
   });
+}
+
+function stocktakeErrorText(model: ViewModel, error: unknown): string {
+  const code = error instanceof Error ? error.message : '';
+  const map: Record<string, [string, string]> = {
+    INVALID_PHYSICAL: ['实盘数量必须是大于等于 0 的整数', 'Physical count must be a non-negative integer'],
+    STOCK_WOULD_GO_NEGATIVE: ['调整后库存不能为负数，请检查实盘数量', 'Stock cannot become negative after adjustment'],
+    TASK_NOT_FOUND: ['盘点单不存在', 'Stocktake task not found'],
+    TASK_NOT_DRAFT: ['盘点单已提交，不能重复提交', 'Stocktake task already submitted']
+  };
+  const entry = map[code];
+  return entry ? (model.lang === 'zh' ? entry[0] : entry[1]) : String(error);
+}
+
+/** 非老板盘点：逐条差异生成待审批申请，老板批准后才写入库存 */
+function submitStocktakeApprovals(taskId: string): void {
+  const model = vm();
+  const task = store.snapshot.stocktakeTasks.find(item => item.id === taskId);
+  if (!task) {
+    showToast(model.lang === 'zh' ? '盘点单不存在' : 'Stocktake task not found');
+    return;
+  }
+  if (task.status !== 'draft') {
+    showToast(model.lang === 'zh' ? '盘点单已提交，不能重复提交' : 'Stocktake task already submitted');
+    return;
+  }
+  const lines = store.snapshot.stocktakeLines.filter(line => line.taskId === taskId && line.diff !== 0);
+  if (lines.length === 0) {
+    showToast(model.lang === 'zh' ? '没有差异，无需提交' : 'No differences to submit');
+    return;
+  }
+  const inventory = store.inventory();
+  for (const line of lines) {
+    if (!Number.isInteger(line.physicalBottles) || line.physicalBottles < 0) {
+      showToast(model.lang === 'zh' ? '实盘数量必须是大于等于 0 的整数' : 'Physical count must be a non-negative integer');
+      renderStocktake(model);
+      return;
+    }
+    const current = inventory.spirits[line.spiritId]?.byWarehouse[task.warehouse] ?? 0;
+    if (current + line.diff < 0) {
+      const product = productById(model, line.spiritId);
+      const name = product ? nameOf(product, model.lang) : line.spiritId;
+      showToast(model.lang === 'zh'
+        ? `${name} 调整后库存将为负数（当前 ${current} 瓶），请检查实盘数量`
+        : `${name} would have negative stock (current ${current}); check the count`);
+      return;
+    }
+  }
+  for (const line of lines) {
+    store.submitApproval({
+      kind: 'check',
+      spiritId: line.spiritId,
+      warehouse: task.warehouse,
+      cases: 0,
+      bottles: line.physicalBottles,
+      quantity: line.physicalBottles,
+      priceFen: 0,
+      note: [`盘点单 ${task.id} · 实盘 ${line.physicalBottles} 瓶`, line.note].filter(Boolean).join(' · '),
+      applicantRole: currentRole as UserRole
+    });
+  }
+  store.markStocktakePendingApproval(taskId);
+  addLog('提交盘点审批', `${task.id}`, undefined, `${lines.length} 条差异 · 待老板审批`);
+  showToast(model.lang === 'zh'
+    ? `已提交 ${lines.length} 条盘点差异申请，老板批准后写入库存`
+    : `${lines.length} stocktake requests submitted for owner approval`);
 }
 
 function renderAlertRecords(): void {
@@ -986,6 +1079,12 @@ function draftQuantity(draft: RecordDraft, product: Product): number {
 
 function submitRecord(): void {
   const model = vm();
+  const cases = strictIntOf(input('#recCase'));
+  const bottles = strictIntOf(input('#recBottle'));
+  if (cases === null || bottles === null) {
+    showToast(model.lang === 'zh' ? '件数和瓶数必须是大于等于 0 的整数' : 'Cases and bottles must be non-negative integers');
+    return;
+  }
   const draft = captureRecordDraft();
   const product = productById(model, draft.spiritId);
   if (!product) return;
@@ -1790,6 +1889,15 @@ function bind(): void {
   });
   el<HTMLFormElement>('#giftRedeemForm').addEventListener('submit', submitGiftRedeem);
 
+  const closeClearanceSell = () => { el('#clearanceSellMask').hidden = true; };
+  el('#clearanceSellClose').addEventListener('click', closeClearanceSell);
+  el('#clearanceSellCancel').addEventListener('click', closeClearanceSell);
+  el('#clearanceSellMask').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeClearanceSell();
+  });
+  input('#clearanceSellBottles').addEventListener('input', updateClearanceSellHints);
+  el<HTMLFormElement>('#clearanceSellForm').addEventListener('submit', submitClearanceSell);
+
   el('#compareClose').addEventListener('click', () => { el('#compareMask').hidden = true; });
   el('#compareMask').addEventListener('click', event => {
     if (event.target === event.currentTarget) el('#compareMask').hidden = true;
@@ -2484,10 +2592,17 @@ function bind(): void {
   el('#priceClose').addEventListener('click', () => closePriceDialog());
   el('#priceCancel').addEventListener('click', () => closePriceDialog());
   el('#priceConfirm').addEventListener('click', () => {
-    const newFen = intOf(input('#priceNew'));
+    const model = vm();
+    const raw = input('#priceNew').value.trim();
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+      showToast(model.lang === 'zh' ? '售价必须是非负整数（单位：分）' : 'Price must be a non-negative integer in cents');
+      input('#priceNew').focus();
+      return;
+    }
+    const newFen = Number(raw);
     if (!ui.priceSpiritId) return;
     store.updateProduct(ui.priceSpiritId, { referencePriceFen: newFen });
-    showToast(vm().lang === 'zh' ? '售价已更新' : 'Price updated');
+    showToast(model.lang === 'zh' ? '售价已更新' : 'Price updated');
     closePriceDialog();
   });
 
@@ -2979,6 +3094,7 @@ function storeErrorText(model: ViewModel, error: unknown): string {
     ORDER_NOT_PENDING: '补货单已处理，不能重复操作',
     ITEM_NOT_FOUND: '清货记录不存在',
     ITEM_NOT_PENDING: '清货记录已处理，不能重复操作',
+    INVALID_QUANTITY: '数量必须是大于 0 的整数',
     INSUFFICIENT_STOCK: '库存不足，无法生成清货销售单',
     PRODUCT_NOT_FOUND: '酒品不存在',
     APPROVAL_NOT_FOUND: '审批申请不存在',
@@ -2989,6 +3105,7 @@ function storeErrorText(model: ViewModel, error: unknown): string {
     ORDER_NOT_PENDING: 'Restock order already processed',
     ITEM_NOT_FOUND: 'Clearance item not found',
     ITEM_NOT_PENDING: 'Clearance item already processed',
+    INVALID_QUANTITY: 'Quantity must be a positive whole number',
     INSUFFICIENT_STOCK: 'Not enough stock to create a clearance order',
     PRODUCT_NOT_FOUND: 'Product not found',
     APPROVAL_NOT_FOUND: 'Approval request not found',
@@ -3055,17 +3172,123 @@ function handleClearanceAction(id: string, action: 'sell' | 'remove'): void {
   const name = product ? nameOf(product, model.lang) : item.spiritId;
   try {
     if (action === 'sell') {
-      const result = store.sellClearanceItem(id);
-      const bottles = result.entries.reduce((sum, entry) => sum + Math.abs(entry.bottlesDelta), 0);
-      addLog('清货出库', name, undefined, `${result.order.orderNo} · ${bottles}瓶`);
-      showToast(model.lang === 'zh'
-        ? `已生成清货销售单 ${result.order.orderNo} · 出库 ${bottles} 瓶`
-        : `Clearance order ${result.order.orderNo} · ${bottles} bottles out`);
+      openClearanceSellForm(id);
     } else {
       store.removeClearanceItem(id);
       addLog('移除清货', name);
       showToast(model.lang === 'zh' ? '已从清货清单移除' : 'Removed from clearance list');
     }
+  } catch (error) {
+    showToast(storeErrorText(model, error));
+  }
+}
+
+function clearanceWarehouseText(model: ViewModel, warehouse: SellableWarehouse): string {
+  const zh: Record<SellableWarehouse, string> = { store: '门店', warehouse: '仓库', consignment: '寄售' };
+  return model.lang === 'zh' ? zh[warehouse] : warehouse;
+}
+
+function openClearanceSellForm(id: string): void {
+  const model = vm();
+  let preview: ReturnType<Store['clearanceSalePreview']>;
+  try {
+    preview = store.clearanceSalePreview(id);
+  } catch (error) {
+    showToast(storeErrorText(model, error));
+    return;
+  }
+  ui.clearanceItemId = id;
+  const { item, product, warehouse, available } = preview;
+  el('#clearanceSellInfo').textContent = `${nameOf(product, model.lang)} · ${clearanceWarehouseText(model, warehouse)} · ${model.lang === 'zh' ? '清单剩余' : 'Listed'} ${item.bottles} ${t(model, 'bottle')} · ${model.lang === 'zh' ? '当前可用' : 'Available'} ${available} ${t(model, 'bottle')}`;
+  input('#clearanceSellBottles').value = String(Math.min(item.bottles, available));
+  input('#clearanceSellPrice').value = (product.referencePriceFen / 100).toFixed(2);
+  select('#clearanceSellCustomer').innerHTML =
+    `<option value="">${model.lang === 'zh' ? '无客户' : 'No customer'}</option>` +
+    model.customers.map(customer => `<option value="${customer.id}">${esc(model.lang === 'zh' ? customer.nameZh : customer.nameEn ?? customer.nameZh)}</option>`).join('');
+  select('#clearanceSellCustomer').value = '';
+  select('#clearanceSellRemainder').value = 'keep';
+  updateClearanceSellHints();
+  el('#clearanceSellMask').hidden = false;
+  input('#clearanceSellBottles').focus();
+}
+
+function updateClearanceSellHints(): void {
+  const model = vm();
+  const hint = el('#clearanceSellHint');
+  const remainderWrap = el('#clearanceRemainderWrap');
+  if (!ui.clearanceItemId) return;
+  let preview: ReturnType<Store['clearanceSalePreview']>;
+  try {
+    preview = store.clearanceSalePreview(ui.clearanceItemId);
+  } catch {
+    return;
+  }
+  const raw = input('#clearanceSellBottles').value.trim();
+  const bottles = Number(raw);
+  const valid = /^\d+$/.test(raw) && bottles > 0;
+  if (!valid) {
+    hint.textContent = model.lang === 'zh' ? '请输入大于 0 的整数数量' : 'Enter a positive whole number';
+  } else if (bottles > preview.available) {
+    hint.textContent = model.lang === 'zh'
+      ? `当前仅剩 ${preview.available} 瓶可出库，请调整数量或先补货`
+      : `Only ${preview.available} bottles are available`;
+  } else if (preview.available < preview.item.bottles) {
+    hint.textContent = model.lang === 'zh'
+      ? `当前仅剩 ${preview.available} 瓶，少于清单 ${preview.item.bottles} 瓶，请选择剩余差额处理方式`
+      : `Only ${preview.available} of ${preview.item.bottles} bottles remain`;
+  } else {
+    hint.textContent = model.lang === 'zh' ? '确认后按所选客户与单价出库，并生成已发货销售单。' : 'Creates a shipped sales order with the selected customer and price.';
+  }
+  remainderWrap.hidden = !(valid && bottles < preview.item.bottles);
+}
+
+function submitClearanceSell(event: SubmitEvent): void {
+  event.preventDefault();
+  const model = vm();
+  if (!ui.clearanceItemId) return;
+  let preview: ReturnType<Store['clearanceSalePreview']>;
+  try {
+    preview = store.clearanceSalePreview(ui.clearanceItemId);
+  } catch (error) {
+    showToast(storeErrorText(model, error));
+    return;
+  }
+  const raw = input('#clearanceSellBottles').value.trim();
+  if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+    showToast(model.lang === 'zh' ? '清货数量必须是大于 0 的整数' : 'Quantity must be a positive whole number');
+    return;
+  }
+  const bottles = Number(raw);
+  if (bottles > preview.available || bottles > preview.item.bottles) {
+    updateClearanceSellHints();
+    showToast(model.lang === 'zh'
+      ? `当前仅剩 ${preview.available} 瓶可出库，无法按 ${bottles} 瓶出单`
+      : `Only ${preview.available} bottles are available`);
+    return;
+  }
+  const priceFen = yuanToFen(input('#clearanceSellPrice').value.trim());
+  if (priceFen === null) {
+    showToast(model.lang === 'zh' ? '清货单价不合法' : 'Invalid clearance price');
+    return;
+  }
+  const customerId = select('#clearanceSellCustomer').value;
+  const remainder = bottles < preview.item.bottles
+    ? (select('#clearanceSellRemainder').value as 'keep' | 'close')
+    : 'close';
+  try {
+    const result = store.sellClearanceItem(ui.clearanceItemId, {
+      bottles,
+      ...(customerId ? { customerId } : {}),
+      unitPriceFen: priceFen,
+      remainder
+    });
+    const productName = nameOf(preview.product, model.lang);
+    const left = preview.item.bottles - bottles;
+    el('#clearanceSellMask').hidden = true;
+    addLog('清货出库', productName, undefined, `${result.order.orderNo} · ${bottles}瓶`);
+    showToast(model.lang === 'zh'
+      ? `已生成清货销售单 ${result.order.orderNo} · 出库 ${bottles} 瓶${remainder === 'keep' && left > 0 ? ` · 剩余 ${left} 瓶待清` : ''}`
+      : `Clearance order ${result.order.orderNo} · ${bottles} bottles out`);
   } catch (error) {
     showToast(storeErrorText(model, error));
   }
@@ -3311,8 +3534,40 @@ function openCompare(): void {
 }
 
 
+const VIEW_LABEL: Record<View, [string, string]> = {
+  stock: ['库存', 'Stock'],
+  alert: ['预警', 'Alerts'],
+  market: ['行情', 'Market'],
+  sales: ['销售', 'Sales'],
+  report: ['报表', 'Report'],
+  customer: ['客户', 'Customers'],
+  gift: ['提货卡', 'Gift cards'],
+  ledgers: ['流水台账', 'Ledgers'],
+  stocktake: ['盘点', 'Stocktake'],
+  approval: ['审批', 'Approvals'],
+  restock: ['补货单', 'Restock orders'],
+  clearance: ['清货清单', 'Clearance']
+};
+
+/** 打印件页眉：当前模块标题 + 打印时间，避免打印整站内容 */
+function setupPrintMeta(): void {
+  const node = document.createElement('div');
+  node.id = 'printMeta';
+  node.className = 'print-meta';
+  document.body.prepend(node);
+  const update = () => {
+    const model = vm();
+    const zh = model.lang === 'zh';
+    const label = VIEW_LABEL[ui.view][zh ? 0 : 1];
+    const stamp = new Date().toLocaleString(zh ? 'zh-CN' : 'en-US');
+    node.textContent = `${zh ? '醇藏' : 'Chuncang'} · ${label} · ${stamp}`;
+  };
+  window.addEventListener('beforeprint', update);
+}
+
 store.subscribe(renderAll);
 
+setupPrintMeta();
 bind();
 renderAll();
 if (corrupted) showToast(t(vm(), 'storageCorrupted'));

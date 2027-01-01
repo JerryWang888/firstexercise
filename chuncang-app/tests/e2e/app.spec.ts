@@ -555,11 +555,20 @@ test('单据中心支持补货到货、取消和清货出库、移除', async ({
   await expect(page.locator('#view-clearance')).toBeVisible();
   await expect(page.locator('#clearanceList')).toContainText('待清货');
   await page.locator('[data-cl-act="sell"]').first().click();
+  await expect(page.locator('#clearanceSellMask')).toBeVisible();
+  await expect(page.locator('#clearanceSellInfo')).toContainText('当前可用');
+  const customerId = await page.locator('#clearanceSellCustomer option').nth(1).getAttribute('value');
+  await page.locator('#clearanceSellCustomer').selectOption(customerId!);
+  await page.locator('#clearanceSellBottles').fill(String(state.clearanceItems[0].bottles));
+  await page.locator('#clearanceSellPrice').fill('88.00');
+  await page.locator('#clearanceSellForm button[type="submit"]').click();
   await expect(page.locator('#toast')).toContainText('已生成清货销售单');
   state = await snapshot(page);
   expect(state.clearanceItems[0].status).toBe('sold');
   const clearanceOrder = state.salesOrders.find((order: any) => order.id === state.clearanceItems[0].salesOrderId);
   expect(clearanceOrder.status).toBe('shipped');
+  expect(clearanceOrder.customerId).toBe(customerId);
+  expect(clearanceOrder.unitPriceFen).toBe(8800);
   expect(clearanceOrder.revenueFen).toBeGreaterThan(0);
 
   // 另一条清货记录可移除
@@ -748,4 +757,127 @@ test('提货卡发放登记权益，兑换生成销售单并出库且不可重�
   await page.locator('#giftRedeemForm button[type="submit"]').click();
   await expect(page.locator('#giftRedeemMask')).toBeVisible();
   await expect(page.locator('#redeemCardHint')).toContainText('已经兑换');
+});
+
+test('盘点备注不清零实盘，负数实盘被拒绝', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="stocktake"]').click();
+  await page.locator('#stWarehouseSel').selectOption('warehouse');
+  await page.locator('#newStBtn').click();
+  await expect(page.locator('#stocktakeBody .st-physical').first()).toBeVisible();
+
+  const firstRow = page.locator('#stocktakeBody .st-lines tbody tr').first();
+  const book = Number((await firstRow.locator('td').nth(1).innerText()).trim());
+  const physical = firstRow.locator('.st-physical');
+  await physical.fill(String(book + 2));
+  await physical.blur();
+  await firstRow.locator('.st-note').fill('实盘比账面多2瓶');
+  await firstRow.locator('.st-note').blur();
+  await expect(physical).toHaveValue(String(book + 2));
+  await expect(firstRow.locator('.st-diff')).toContainText('+2');
+
+  // 只改备注不改数量
+  await firstRow.locator('.st-note').fill('再补一句备注');
+  await firstRow.locator('.st-note').blur();
+  await expect(physical).toHaveValue(String(book + 2));
+
+  const beforeSubmit = await snapshot(page);
+  await page.locator('[data-st-submit]').first().click();
+  await expect(page.locator('#toast')).toContainText('已提交盘点');
+  const afterSubmit = await snapshot(page);
+  expect(afterSubmit.entries).toHaveLength(beforeSubmit.entries.length + 1);
+  expect(afterSubmit.entries[afterSubmit.entries.length - 1].bottlesDelta).toBe(2);
+  expect(afterSubmit.stocktakeLines[0].physicalBottles).toBe(book + 2);
+
+  // 新建盘点单，负数实盘被拒绝并恢复原值
+  await page.locator('#newStBtn').click();
+  const negativeInput = page.locator('#stocktakeBody .st-physical').last();
+  const negativeRow = negativeInput.locator('xpath=ancestor::tr');
+  const negativeBook = Number((await negativeRow.locator('td').nth(1).innerText()).trim());
+  await negativeInput.fill('-5');
+  await negativeInput.blur();
+  await expect(page.locator('#toast')).toContainText('大于等于 0');
+  await expect(negativeInput).toHaveValue(String(negativeBook));
+});
+
+test('非老板盘点提交只生成审批，老板批准后才改库存', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const entriesBefore = before.entries.length;
+
+  await page.locator('#roleSelect').selectOption('warehouse');
+  await page.locator('.tab[data-view="stocktake"]').click();
+  await page.locator('#stWarehouseSel').selectOption('warehouse');
+  await page.locator('#newStBtn').click();
+  const firstRow = page.locator('#stocktakeBody .st-lines tbody tr').first();
+  const book = Number((await firstRow.locator('td').nth(1).innerText()).trim());
+  const physical = firstRow.locator('.st-physical');
+  await physical.fill(String(book + 1));
+  await physical.blur();
+  await page.locator('[data-st-submit]').first().click();
+  await expect(page.locator('#toast')).toContainText('老板批准');
+
+  let state = await snapshot(page);
+  expect(state.entries).toHaveLength(entriesBefore);
+  expect(state.approvalRequests).toHaveLength(1);
+  expect(state.approvalRequests[0]).toMatchObject({
+    kind: 'check',
+    applicantRole: 'warehouse',
+    status: 'pending',
+    quantity: book + 1
+  });
+  expect(state.stocktakeTasks[0].status).toBe('submitted');
+
+  await page.locator('.tab[data-view="approval"]').click();
+  await expect(page.locator('#approvalList')).toContainText('待审批');
+  await expect(page.locator('[data-ap-act="approve"]')).toHaveCount(0);
+
+  await page.locator('#roleSelect').selectOption('boss');
+  await page.locator('.tab[data-view="approval"]').click();
+  await page.locator('[data-ap-act="approve"]').first().click();
+  await expect(page.locator('#toast')).toContainText('已批准并执行');
+  state = await snapshot(page);
+  expect(state.entries).toHaveLength(entriesBefore + 1);
+  expect(state.entries[state.entries.length - 1].bottlesDelta).toBe(1);
+});
+
+test('打印只输出当前模块并带标题时间', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="stock"]').click();
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.locator('#view-stock')).toBeVisible();
+  await expect(page.locator('#view-alert')).toBeHidden();
+  await expect(page.locator('#view-report')).toBeHidden();
+  await expect(page.locator('#printMeta')).toBeVisible();
+  await expect(page.locator('#printMeta')).toContainText('库存');
+  await page.emulateMedia({ media: 'screen' });
+  await expect(page.locator('#printMeta')).toBeHidden();
+});
+
+test('记一笔拒绝小数件数和瓶数，不静默取整', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const product = before.products.find((item: any) => {
+    const stock = before.entries
+      .filter((entry: any) => entry.spiritId === item.id && entry.warehouse === 'store')
+      .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+    return stock >= 3;
+  });
+  expect(product).toBeTruthy();
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="out"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('1.5');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('整数');
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+
+  await page.locator('#recBottle').fill('1');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length + 1);
 });

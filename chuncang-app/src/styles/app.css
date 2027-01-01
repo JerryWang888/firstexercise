@@ -609,6 +609,7 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
 .scan-actions button{flex:1}
 
 /* ===== noprint：打印时隐藏 ===== */
+.print-meta{display:none}
 @media print{
   @page{margin:10mm 12mm}
   body{background:#fff!important;color:#000!important}
@@ -628,8 +629,7 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
   .st-group-title{font-weight:600;background:#eee!important}
   .diff-gain{color:green!important}
   .diff-loss{color:red!important}
-  .view{display:block!important;visibility:visible!important}
-  .view[hidden]{display:block!important}
+  .print-meta{display:block!important;font-size:12px;color:#000!important;margin:0 0 10px!important;padding-bottom:6px;border-bottom:1px solid #999}
   main, .app{padding:0!important;margin:0!important}
   .page-head, .seg, .so-date-bar, .filters{display:none!important}
   h1, .dim{color:#000!important}

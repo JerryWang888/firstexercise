@@ -194,13 +194,21 @@ export class Store {
       defaultLevel: c.defaultLevel,
       enabled: c.enabled
     };
-    // 2. 聚合 handles → handledKeys（transfer/restock/clearance/threshold 都视为 handled）
+    // 2. 只有仍然有效的处理动作才关闭预警：
+    //    忽略 = 永久忽略；补货单待处理、清货项待处理 = 暂时关闭；
+    //    取消补货 / 移除清货 / 到货 / 已清货 / 仅调拨或改阈值后，重新按当前库存判断。
     const handledKeys: Record<string, AlertStatus> = {};
     for (const [key, arr] of Object.entries(this.state.alertHandles)) {
-      if (arr.length > 0) {
-        const lastAction = arr[arr.length - 1]!.action;
-        handledKeys[key] = lastAction === 'ignored' ? 'ignored' : 'handled';
+      if (arr.length === 0) continue;
+      if (arr.some(handle => handle.action === 'ignored')) {
+        handledKeys[key] = 'ignored';
+        continue;
       }
+      const pendingRestock = arr.some(handle => handle.action === 'restock')
+        && this.state.restockOrders.some(order => order.alertKey === key && order.status === 'pending');
+      const pendingClearance = arr.some(handle => handle.action === 'clearance')
+        && this.state.clearanceItems.some(item => item.alertKey === key && item.status === 'pending');
+      if (pendingRestock || pendingClearance) handledKeys[key] = 'handled';
     }
     // 3. 调用 evaluateInventoryAlerts（内置 DEFAULT_ALERT_RULES 会被覆盖）
     return sortAlerts(
@@ -253,11 +261,21 @@ export class Store {
   }
 
   /** 更新草稿行的实盘数量（前端实时调用，提交前可以反复改） */
+  /** 更新草稿行的实盘数量（前端实时调用，提交前可以反复改） */
   updateStocktakeLine(lineId: string, physicalBottles: number, note?: string): void {
+    if (!Number.isInteger(physicalBottles) || physicalBottles < 0) throw new Error('INVALID_PHYSICAL');
     this.state.stocktakeLines = this.state.stocktakeLines.map(line =>
       line.id === lineId
         ? { ...line, physicalBottles, diff: physicalBottles - line.bookBottles, note: note ?? line.note }
         : line
+    );
+    this.emit();
+  }
+
+  /** 只更新备注，不改动实盘数量和差异 */
+  updateStocktakeNote(lineId: string, note: string): void {
+    this.state.stocktakeLines = this.state.stocktakeLines.map(line =>
+      line.id === lineId ? { ...line, note } : line
     );
     this.emit();
   }
@@ -268,11 +286,15 @@ export class Store {
     if (!task) throw new Error('TASK_NOT_FOUND');
     if (task.status !== 'draft') throw new Error('TASK_NOT_DRAFT');
     const lines = this.state.stocktakeLines.filter(l => l.taskId === taskId);
+    const inventory = this.inventory();
     const entries: LedgerEntry[] = [];
     for (const line of lines) {
-      if (line.diff === 0) continue;
+      if (!Number.isInteger(line.physicalBottles) || line.physicalBottles < 0) throw new Error('INVALID_PHYSICAL');
       const product = this.state.products.find(p => p.id === line.spiritId);
       if (!product) continue;
+      const current = inventory.spirits[line.spiritId]?.byWarehouse[task.warehouse] ?? 0;
+      if (current + line.diff < 0) throw new Error('STOCK_WOULD_GO_NEGATIVE');
+      if (line.diff === 0) continue;
       const entry: LedgerEntry = {
         id: `e${this.nextId()}`,
         spiritId: line.spiritId,
@@ -280,7 +302,7 @@ export class Store {
         kind: 'stocktake',
         bottlesDelta: line.diff,
         /** 盘盈：按平均成本记账（入库成本 = diff * avgCost）；盘亏：同理但负数 */
-        costDeltaFen: Math.round(line.diff * (this.inventory().spirits[line.spiritId]?.averageCostFen ?? product.referencePriceFen)),
+        costDeltaFen: Math.round(line.diff * (inventory.spirits[line.spiritId]?.averageCostFen ?? product.referencePriceFen)),
         stocktakeTaskId: taskId,
         occurredAt: this.clock.now(),
         ...(line.note ? { note: line.note } : {})
@@ -293,6 +315,17 @@ export class Store {
     if (entries.length > 0) this.commit(entries);
     else this.emit();
     return entries;
+  }
+
+  /** 非老板盘点提交：只登记为待审批，不修改库存 */
+  markStocktakePendingApproval(taskId: string): void {
+    const task = this.state.stocktakeTasks.find(t => t.id === taskId);
+    if (!task) throw new Error('TASK_NOT_FOUND');
+    if (task.status !== 'draft') throw new Error('TASK_NOT_DRAFT');
+    task.status = 'submitted';
+    task.submittedAt = this.clock.now();
+    this.state.stocktakeTasks = [...this.state.stocktakeTasks];
+    this.emit();
   }
 
   // ===== 预警处理 =====
@@ -437,7 +470,26 @@ export class Store {
     this.emit();
   }
 
-  sellClearanceItem(id: string, unitPriceFen?: number): { order: SalesOrder; entries: LedgerEntry[] } {
+  /** 清货可出库仓位与当前可用库存（供确认弹窗展示） */
+  clearanceSalePreview(id: string): { item: ClearanceItem; product: Product; warehouse: SellableWarehouse; available: number } {
+    const item = this.state.clearanceItems.find(entry => entry.id === id);
+    if (!item) throw new Error('ITEM_NOT_FOUND');
+    const product = this.state.products.find(entry => entry.id === item.spiritId);
+    if (!product) throw new Error('PRODUCT_NOT_FOUND');
+    const stock = this.inventory().spirits[product.id];
+    const warehouses: SellableWarehouse[] = ['store', 'warehouse', 'consignment'];
+    const fallback = warehouses.reduce(
+      (best, warehouse) => ((stock?.byWarehouse[warehouse] ?? 0) > (stock?.byWarehouse[best] ?? 0) ? warehouse : best),
+      warehouses[0]!
+    );
+    const warehouse = (stock?.byWarehouse[item.warehouse] ?? 0) > 0 ? item.warehouse : fallback;
+    return { item, product, warehouse, available: stock?.byWarehouse[warehouse] ?? 0 };
+  }
+
+  sellClearanceItem(
+    id: string,
+    options?: { bottles?: number; customerId?: string; unitPriceFen?: number; remainder?: 'keep' | 'close' }
+  ): { order: SalesOrder; entries: LedgerEntry[] } {
     const item = this.state.clearanceItems.find(entry => entry.id === id);
     if (!item) throw new Error('ITEM_NOT_FOUND');
     if (item.status !== 'pending') throw new Error('ITEM_NOT_PENDING');
@@ -452,9 +504,10 @@ export class Store {
     );
     const warehouse = (stock?.byWarehouse[item.warehouse] ?? 0) > 0 ? item.warehouse : fallback;
     const available = stock?.byWarehouse[warehouse] ?? 0;
-    const bottles = Math.min(item.bottles, available);
-    if (bottles <= 0) throw new Error('INSUFFICIENT_STOCK');
-    const price = unitPriceFen ?? product.referencePriceFen;
+    const bottles = options?.bottles ?? item.bottles;
+    if (!Number.isInteger(bottles) || bottles <= 0) throw new Error('INVALID_QUANTITY');
+    if (bottles > available || bottles > item.bottles) throw new Error('INSUFFICIENT_STOCK');
+    const price = options?.unitPriceFen ?? product.referencePriceFen;
     const result = issueStock(
       inventory,
       product,
@@ -463,6 +516,7 @@ export class Store {
     );
     if (!result.ok) throw new Error(result.error.code);
     const order = this.addSalesOrder({
+      ...(options?.customerId ? { customerId: options.customerId } : {}),
       spiritId: product.id,
       warehouse,
       averageCostFenAtOrder: stock?.averageCostFen ?? product.referencePriceFen,
@@ -472,11 +526,20 @@ export class Store {
       note: '清货销售'
     });
     this.shipSalesOrder(order.id, result.value);
-    this.state.clearanceItems = this.state.clearanceItems.map(entry =>
-      entry.id === id
-        ? { ...entry, status: 'sold', soldAt: this.clock.now(), salesOrderId: order.id, soldBottles: bottles }
-        : entry
-    );
+    const remainder = options?.remainder ?? 'keep';
+    this.state.clearanceItems = this.state.clearanceItems.map(entry => {
+      if (entry.id !== id) return entry;
+      if (bottles < entry.bottles && remainder === 'keep') {
+        return { ...entry, bottles: entry.bottles - bottles, soldBottles: (entry.soldBottles ?? 0) + bottles };
+      }
+      return {
+        ...entry,
+        status: 'sold',
+        soldAt: this.clock.now(),
+        salesOrderId: order.id,
+        soldBottles: bottles
+      };
+    });
     this.emit();
     return { order, entries: result.value };
   }

@@ -341,4 +341,106 @@ describe('正式版业务回归 STO-BIZ', () => {
     expect(saved.phone).toBe('13800000000');
     expect(saved.note).toBe('重点客户');
   });
+
+  it('盘点备注只更新备注，不影响实盘数量和差异', () => {
+    const store = new Store(storage, clock);
+    const { lines } = store.startStocktakeTask('warehouse');
+    const line = lines[0]!;
+    store.updateStocktakeLine(line.id, line.bookBottles + 2);
+    store.updateStocktakeNote(line.id, '实盘比账面多2瓶');
+    const saved = store.snapshot.stocktakeLines.find(item => item.id === line.id)!;
+    expect(saved.physicalBottles).toBe(line.bookBottles + 2);
+    expect(saved.diff).toBe(2);
+    expect(saved.note).toBe('实盘比账面多2瓶');
+
+    store.updateStocktakeLine(line.id, 5);
+    const reordered = store.snapshot.stocktakeLines.find(item => item.id === line.id)!;
+    expect(reordered.physicalBottles).toBe(5);
+    expect(reordered.note).toBe('实盘比账面多2瓶');
+  });
+
+  it('盘点拒绝负数实盘，提交前校验库存不会为负', () => {
+    const store = new Store(storage, clock);
+    const { task, lines } = store.startStocktakeTask('warehouse');
+    const line = lines[0]!;
+    expect(() => store.updateStocktakeLine(line.id, -5)).toThrow('INVALID_PHYSICAL');
+    expect(() => store.updateStocktakeLine(line.id, 1.5)).toThrow('INVALID_PHYSICAL');
+
+    const mutable = store.snapshot.stocktakeLines.find(item => item.id === line.id)!;
+    mutable.physicalBottles = -1;
+    mutable.diff = -1 - mutable.bookBottles;
+    expect(() => store.submitStocktakeTask(task.id)).toThrow('INVALID_PHYSICAL');
+    expect(store.snapshot.stocktakeTasks.find(item => item.id === task.id)!.status).toBe('draft');
+  });
+
+  it('取消补货或移除清货后，预警重新回到待处理', () => {
+    const store = new Store(storage, clock);
+    const alert = store.alerts().find(item => item.kind === 'out')!;
+    const order = store.addRestockOrder({
+      alertKey: alert.key,
+      spiritId: alert.spiritId,
+      warehouse: 'warehouse',
+      bottles: 1
+    });
+    store.handleAlert(alert.key, 'restock', '生成补货单');
+    const isOpen = () => store.alerts().some(item => item.key === alert.key && item.status === 'open');
+    expect(isOpen()).toBe(false);
+    store.cancelRestockOrder(order.id);
+    expect(isOpen()).toBe(true);
+
+    const item = store.addClearanceItem({
+      alertKey: alert.key,
+      spiritId: alert.spiritId,
+      bottles: 1,
+      warehouse: 'warehouse'
+    });
+    store.handleAlert(alert.key, 'clearance', '加入清货清单');
+    expect(isOpen()).toBe(false);
+    store.removeClearanceItem(item.id);
+    expect(isOpen()).toBe(true);
+  });
+
+  it('清货部分出库保留剩余，库存不足明确拒绝，并记录客户与单价', () => {
+    const store = new Store(storage, clock);
+    const inventory = store.inventory();
+    const product = store.snapshot.products.find(
+      item => (inventory.spirits[item.id]?.byWarehouse.warehouse ?? 0) >= 3
+    )!;
+    const customer = store.snapshot.customers[0]!;
+    const before = store.inventory().spirits[product.id]!.byWarehouse.warehouse;
+    const item = store.addClearanceItem({
+      alertKey: `partial-${product.id}`,
+      spiritId: product.id,
+      bottles: 3,
+      warehouse: 'warehouse'
+    });
+
+    const first = store.sellClearanceItem(item.id, {
+      bottles: 1,
+      customerId: customer.id,
+      unitPriceFen: 12_345,
+      remainder: 'keep'
+    });
+    expect(first.order.customerId).toBe(customer.id);
+    expect(first.order.unitPriceFen).toBe(12_345);
+    expect(store.inventory().spirits[product.id]!.byWarehouse.warehouse).toBe(before - 1);
+    const pending = store.snapshot.clearanceItems.find(entry => entry.id === item.id)!;
+    expect(pending.status).toBe('pending');
+    expect(pending.bottles).toBe(2);
+    expect(pending.soldBottles).toBe(1);
+
+    const second = store.sellClearanceItem(item.id, { bottles: 2, unitPriceFen: 12_000, remainder: 'close' });
+    expect(second.order.status).toBe('shipped');
+    expect(store.inventory().spirits[product.id]!.byWarehouse.warehouse).toBe(before - 3);
+    expect(store.snapshot.clearanceItems.find(entry => entry.id === item.id)!.status).toBe('sold');
+
+    const over = store.addClearanceItem({
+      alertKey: `over-${product.id}`,
+      spiritId: product.id,
+      bottles: 99,
+      warehouse: 'warehouse'
+    });
+    expect(() => store.sellClearanceItem(over.id, { bottles: 99, remainder: 'close' })).toThrow('INSUFFICIENT_STOCK');
+    expect(store.snapshot.clearanceItems.find(entry => entry.id === over.id)!.status).toBe('pending');
+  });
 });

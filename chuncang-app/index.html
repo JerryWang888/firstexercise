@@ -584,6 +584,41 @@
     </div>
   </div>
 
+  <!-- 清货销售单确认 -->
+  <div class="modal-mask" id="clearanceSellMask" hidden>
+    <div class="modal" style="width:460px">
+      <div class="modal-head">
+        <div style="font-weight:600">生成清货销售单</div>
+        <button class="btn-ghost sm" id="clearanceSellClose" type="button">关闭</button>
+      </div>
+      <form id="clearanceSellForm">
+        <div class="modal-body">
+          <div id="clearanceSellInfo" class="dim"></div>
+          <label class="field-b"><span>清货数量（瓶）*</span>
+            <input id="clearanceSellBottles" type="number" min="1" step="1" required>
+          </label>
+          <label class="field-b"><span>客户</span>
+            <select id="clearanceSellCustomer"><option value="">无客户</option></select>
+          </label>
+          <label class="field-b"><span>清货单价（元）*</span>
+            <input id="clearanceSellPrice" type="number" min="0" step="0.01" required>
+          </label>
+          <label class="field-b" id="clearanceRemainderWrap"><span>剩余差额</span>
+            <select id="clearanceSellRemainder">
+              <option value="keep">保留在清单中待处理</option>
+              <option value="close">取消剩余差额并结单</option>
+            </select>
+          </label>
+          <div id="clearanceSellHint" class="dim"></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="clearanceSellCancel" type="button">取消</button>
+          <button class="btn-primary" type="submit">确认出库</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- 酒品对比 -->
   <div class="modal-mask" id="compareMask" hidden>
     <div class="modal" style="width:min(1100px,96vw);max-height:90vh;overflow:auto">
