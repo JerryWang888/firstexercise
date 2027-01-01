@@ -554,3 +554,56 @@ describe('Store 数据安全 STO-D', () => {
     expect(store.snapshot.products.some(item => item.nameZh === '多标签测试酒')).toBe(true);
   });
 });
+
+describe('旧版演示数据价格迁移 STO-MIG', () => {
+  let storage: MemoryStorage;
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+  });
+
+  function legacyPayload(store: Store): any {
+    const legacy: any = JSON.parse(JSON.stringify(store.snapshot));
+    legacy.schemaVersion = 7;
+    legacy.products = legacy.products.map((product: any) => ({
+      ...product,
+      referencePriceFen: Math.round(product.referencePriceFen / 100)
+    }));
+    legacy.entries = legacy.entries.map((entry: any) =>
+      entry.unitPriceFen === undefined ? entry : { ...entry, unitPriceFen: Math.round(entry.unitPriceFen / 100) }
+    );
+    legacy.salesOrders = legacy.salesOrders.map((order: any) => ({
+      ...order,
+      unitPriceFen: Math.round(order.unitPriceFen / 100),
+      revenueFen: Math.round(order.revenueFen / 100)
+    }));
+    return legacy;
+  }
+
+  it('单位写错的旧演示数据升级后参考价恢复，且不会重复换算', () => {
+    const fresh = new Store(storage, clock);
+    const expected = fresh.snapshot.products.find(product => product.id === 'sp1001')?.referencePriceFen ?? 0;
+    expect(expected).toBeGreaterThan(1000);
+
+    storage.setItem('chuncang.state.v2', JSON.stringify(legacyPayload(fresh)));
+    const upgraded = new Store(storage, clock);
+    expect(upgraded.snapshot.schemaVersion).toBe(8);
+    expect(upgraded.snapshot.products.find(product => product.id === 'sp1001')?.referencePriceFen).toBe(expected);
+
+    const reopened = new Store(storage, clock);
+    expect(reopened.snapshot.products.find(product => product.id === 'sp1001')?.referencePriceFen).toBe(expected);
+  });
+
+  it('非演示数据（含导入商品）不做价格换算', () => {
+    const fresh = new Store(storage, clock);
+    const legacy = legacyPayload(fresh);
+    legacy.products = legacy.products.map((product: any, index: number) =>
+      index === legacy.products.length - 1 ? { ...product, id: 'import_1' } : product
+    );
+    storage.setItem('chuncang.state.v2', JSON.stringify(legacy));
+    const store = new Store(storage, clock);
+    expect(store.snapshot.products.find(product => product.id === 'sp1001')?.referencePriceFen).toBe(
+      legacy.products.find((product: any) => product.id === 'sp1001').referencePriceFen
+    );
+  });
+});

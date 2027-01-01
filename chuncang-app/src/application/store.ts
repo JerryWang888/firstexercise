@@ -99,7 +99,7 @@ function seed(now: number): AppState {
   const salesOrders = demoSalesOrders(products, customers, entries, now);
   const giftCards = demoGiftCards(products, entries, now);
   return {
-    schemaVersion: 7,
+    schemaVersion: 8,
     products,
     entries,
     customers,
@@ -125,7 +125,7 @@ function isValidState(value: unknown): value is AppState {
   if (!value || typeof value !== 'object') return false;
   const state = value as Partial<AppState>;
   return (
-    (state.schemaVersion === 6 || state.schemaVersion === 7) &&
+    (state.schemaVersion === 6 || state.schemaVersion === 7 || state.schemaVersion === 8) &&
     Array.isArray(state.products) &&
     Array.isArray(state.entries) &&
     Array.isArray(state.customers) &&
@@ -140,23 +140,65 @@ function isValidState(value: unknown): value is AppState {
   );
 }
 
+const DEMO_PRODUCT_ID = /^sp\d+$/;
+
+/** 早期演示数据把“元”直接当“分”存了参考售价，只有整套演示数据才做换算 */
+function isDemoCatalog(products: readonly Product[]): boolean {
+  return products.length >= 500 && products.every(product => DEMO_PRODUCT_ID.test(product.id));
+}
+
+/** v8 迁移：修正演示数据参考售价单位，并同步按参考价生成的销售金额 */
+function migrateDemoPrices(state: AppState): AppState {
+  if (!isDemoCatalog(state.products)) return state;
+  const products = state.products.map(product => ({
+    ...product,
+    referencePriceFen: product.referencePriceFen * 100
+  }));
+  const entries = state.entries.map(entry => {
+    if (entry.kind !== 'out' || entry.unitPriceFen === undefined) return entry;
+    const unitPriceFen = entry.unitPriceFen * 100;
+    return {
+      ...entry,
+      unitPriceFen,
+      grossProfitFen: unitPriceFen * Math.abs(entry.bottlesDelta) - (entry.cogsFen ?? 0)
+    };
+  });
+  const salesOrders = state.salesOrders.map(order => {
+    const unitPriceFen = order.unitPriceFen * 100;
+    const revenueFen = order.revenueFen * 100;
+    return {
+      ...order,
+      unitPriceFen,
+      revenueFen,
+      grossProfitFen: revenueFen - order.cogsFen
+    };
+  });
+  const giftCards = state.giftCards.map(card => ({
+    ...card,
+    issuePriceFen: card.issuePriceFen * 100,
+    issueCostFen: card.issueCostFen * 100
+  }));
+  return { ...state, products, entries, salesOrders, giftCards };
+}
+
 function normalizeState(parsed: AppState): AppState {
+  const upgraded = parsed.schemaVersion < 8 ? migrateDemoPrices(parsed) : parsed;
   return {
-    ...parsed,
-    schemaVersion: 7,
-    p0Seen: parsed.p0Seen ?? {},
-    demandBottles: parsed.demandBottles ?? {},
-    restockOrders: (parsed.restockOrders ?? []).map(order => ({
+    ...upgraded,
+    schemaVersion: 8,
+    p0Seen: upgraded.p0Seen ?? {},
+    demandBottles: upgraded.demandBottles ?? {},
+    restockOrders: (upgraded.restockOrders ?? []).map(order => ({
       ...order,
       status: order.status ?? 'pending'
     })),
-    clearanceItems: (parsed.clearanceItems ?? []).map(item => ({
+    clearanceItems: (upgraded.clearanceItems ?? []).map(item => ({
       ...item,
       warehouse: item.warehouse ?? 'warehouse',
       status: item.status ?? 'pending'
     })),
-    approvalRequests: parsed.approvalRequests ?? [],
-    importBatches: parsed.importBatches ?? []
+    approvalRequests: upgraded.approvalRequests ?? [],
+    importBatches: upgraded.importBatches ?? []
   };
 }
 

@@ -1030,7 +1030,7 @@ export function stocktakeHtml(vm: ViewModel): string {
           <td class="r">${line.bookBottles}</td>
           <td class="r">${physicalCell}</td>
           <td class="r st-diff">${diffText}</td>
-          ${editable ? `<td><input type="text" class="st-note" data-line="${line.id}" value="${esc(line.note ?? '')}" placeholder="${esc('备注')}"></td>` : ''}
+          ${editable ? `<td><input type="text" class="st-note" data-line="${line.id}" value="${esc(line.note ?? '')}" placeholder="${esc(t(vm, 'stNote'))}"></td>` : ''}
         </tr>`;
       }).join('');
       return `
@@ -1038,14 +1038,14 @@ export function stocktakeHtml(vm: ViewModel): string {
           <div class="st-group-head">
             <b>${esc(catName)}</b>
             ${brand ? `<span class="dim">· ${esc(brand)}</span>` : ''}
-            <span class="st-subtotal dim">账面 ${gTotals.book} / 实盘 ${gTotals.physical} / 差异 ${gTotals.diff}</span>
+            <span class="st-subtotal dim">${t(vm, 'stBook')} ${gTotals.book} / ${t(vm, 'stPhysical')} ${gTotals.physical} / ${t(vm, 'stDiff')} ${gTotals.diff}</span>
           </div>
           <table class="st-lines"><thead><tr>
-            <th>${esc('商品')}</th>
+            <th>${esc(t(vm, 'stProduct'))}</th>
             <th class="r">${t(vm, 'stBook')}</th>
             <th class="r">${t(vm, 'stPhysical')}</th>
             <th class="r">${t(vm, 'stDiff')}</th>
-            ${editable ? `<th>${esc('备注')}</th>` : ''}
+            ${editable ? `<th>${esc(t(vm, 'stNote'))}</th>` : ''}
           </tr></thead><tbody>${rows}</tbody></table>
         </div>`;
     }).join('');
@@ -1056,9 +1056,7 @@ export function stocktakeHtml(vm: ViewModel): string {
     const submitBtn = task.status === 'draft'
       ? `<button class="btn-primary sm" data-st-submit="${task.id}">${t(vm, 'stSubmit')}</button>`
       : '';
-    const warehouseLabel = vm.lang === 'zh'
-      ? (task.warehouse === 'store' ? '门店' : task.warehouse === 'warehouse' ? '仓库' : '代存')
-      : task.warehouse;
+    const warehouseLabel = t(vm, task.warehouse === 'store' ? 'whStore' : task.warehouse === 'warehouse' ? 'whWarehouse' : 'whConsign');
 
     return `
       <div class="st-task-card" data-task="${task.id}">
@@ -1074,9 +1072,9 @@ export function stocktakeHtml(vm: ViewModel): string {
         ${linesHtml}
         <div class="st-totals">
           <span class="dim">${t(vm, 'stTotals')}</span>
-          <span>账面 ${totals.book}</span>
-          <span>实盘 ${totals.physical}</span>
-          <span>差异 ${totals.diff}</span>
+          <span>${t(vm, 'stBook')} ${totals.book}</span>
+          <span>${t(vm, 'stPhysical')} ${totals.physical}</span>
+          <span>${t(vm, 'stDiff')} ${totals.diff}</span>
           ${totals.gain > 0 ? `<span class="diff-gain">+${totals.gain} ${t(vm, 'stProfit')}</span>` : ''}
           ${totals.loss > 0 ? `<span class="diff-loss">-${totals.loss} ${t(vm, 'stLoss')}</span>` : ''}
         </div>

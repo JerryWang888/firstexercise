@@ -317,7 +317,7 @@ test('导入同名商品可合并库存，并可在数据备份里回滚批次',
   await expect(page.locator('#importPreviewBody')).toContainText('库存中已存在同款酒品');
   await expect(page.locator('#importConfirmBtn')).toBeDisabled();
   await page.locator('#importDuplicateMode').selectOption('merge');
-  await expect(page.locator('#importPreviewBody')).toContainText('同名商品，合并库存');
+  await expect(page.locator('#importPreviewBody')).toContainText('同名同规格，合并库存');
   await expect(page.locator('#importConfirmBtn')).toBeEnabled();
   await page.locator('#importConfirmBtn').click();
   await expect(page.locator('#toast')).toContainText('合并 1 款');
@@ -343,6 +343,49 @@ test('导入同名商品可合并库存，并可在数据备份里回滚批次',
   expect(rolledBack.products.some((item: any) => item.id === product.id)).toBe(true);
 });
 
+test('同名但规格不同的行必须逐行选择，选合并后不再新建重复商品', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const nameCount = new Map<string, number>();
+  for (const item of before.products) nameCount.set(item.nameZh, (nameCount.get(item.nameZh) ?? 0) + 1);
+  const product = before.products.find((item: any) => nameCount.get(item.nameZh) === 1 && (item.spec ?? '') !== '');
+  expect(product).toBeTruthy();
+  const catZh: Record<string, string> = { baijiu: '白酒', wine: '红酒', whisky: '洋酒', beer: '啤酒' };
+  const header = '酒品名称,品牌,品类(白酒/红酒/洋酒/啤酒),规格,每件瓶数,安全库存(瓶),参考售价(元),门店库存(瓶),仓库库存(瓶),在途库存(瓶),寄售库存(瓶)';
+  const csv = `${header}\n${product.nameZh},${product.brandZh ?? ''},${catZh[product.category]},999ml,${product.bottlesPerCase},0,100,5,0,0,0`;
+
+  await page.locator('#entryImport').click();
+  await page.locator('#importFileInput').evaluate((input, content) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([content], 'same-name.csv', { type: 'text/csv' }));
+    (input as HTMLInputElement).files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, csv);
+
+  const preview = page.locator('#importPreviewBody');
+  await expect(preview).toContainText('条同名待确认');
+  await expect(preview).toContainText('请在下表逐行选择');
+  await expect(preview).toContainText('请选择…');
+  await expect(page.locator('#importConfirmBtn')).toBeDisabled();
+  // 没有条码/同规格匹配时，全局“跳过/合并”下拉不应出现
+  await expect(page.locator('#importDuplicateMode')).toHaveCount(0);
+
+  await page.locator('.import-row-target').first().selectOption(product.id);
+  await expect(preview).toContainText('同名不同规格，合并到所选商品');
+  await expect(preview).toContainText('1 条合并');
+  await expect(page.locator('#importConfirmBtn')).toBeEnabled();
+  await page.locator('#importConfirmBtn').click();
+  await expect(page.locator('#toast')).toContainText('合并 1 款');
+
+  const after = await snapshot(page);
+  expect(after.products.filter((item: any) => item.nameZh === product.nameZh)).toHaveLength(1);
+  const entries = after.entries.filter(
+    (entry: any) => entry.spiritId === product.id && String(entry.note ?? '').includes('批量导入')
+  );
+  expect(entries).toHaveLength(1);
+  expect(entries[0].bottlesDelta).toBe(5);
+});
+
 test('数据备份可导出 JSON，非法备份不改动数据', async ({ page }) => {
   await open(page);
   const before = await snapshot(page);
@@ -363,6 +406,27 @@ test('数据备份可导出 JSON，非法备份不改动数据', async ({ page }
   const after = await snapshot(page);
   expect(after.products.length).toBe(before.products.length);
   expect(after.entries.length).toBe(before.entries.length);
+});
+
+test('本地数据损坏时常驻警示条提示当前是演示数据，原始内容仍被备份', async ({ page }) => {
+  await page.goto(APP);
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('chuncang.state.v2', '{broken json');
+  });
+  await page.reload();
+  const bar = page.locator('#corruptBar');
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('现在看到的是演示数据');
+  await expect(bar).toContainText('打开数据备份');
+  // 只有“打开数据备份”一个按钮，没有关闭按钮，避免店员点掉后误以为数据正常
+  await expect(bar.locator('button')).toHaveCount(1);
+  const backupKeys = await page.evaluate(() =>
+    Object.keys(localStorage).filter(key => key.startsWith('chuncang.corrupt.'))
+  );
+  expect(backupKeys.length).toBeGreaterThan(0);
+  await bar.locator('button').click();
+  await expect(page.locator('#backupMask')).toBeVisible();
 });
 
 test('云端同步未配置时按钮禁用，占位 key 不会被当成已连接', async ({ page }) => {
@@ -978,6 +1042,41 @@ test('打印只输出当前模块并带标题时间', async ({ page }) => {
   await expect(page.locator('#printMeta')).toContainText('库存');
   await page.emulateMedia({ media: 'screen' });
   await expect(page.locator('#printMeta')).toBeHidden();
+});
+
+test('销售角色不能用记一笔直接出入库，库存保持不变', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const product = before.products.find((item: any) => {
+    const stock = before.entries
+      .filter((entry: any) => entry.spiritId === item.id && entry.warehouse === 'warehouse')
+      .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+    return stock >= 4;
+  });
+  expect(product).toBeTruthy();
+
+  await page.locator('#roleSelect').selectOption('sales');
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="out"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('4');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('销售角色不能直接用记一笔改动库存');
+
+  const after = await snapshot(page);
+  expect(after.entries).toHaveLength(before.entries.length);
+  expect(after.approvalRequests.length).toBe(before.approvalRequests.length);
+});
+
+test('盘点品类下拉显示中文名称而不是 cat-* 代码', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-view="stocktake"]').first().click();
+  const options = page.locator('#stCatSel option');
+  await expect(options.nth(1)).toHaveText('白酒');
+  await expect(options.nth(4)).toHaveText('啤酒');
+  const texts = await options.allTextContents();
+  expect(texts.join('')).not.toContain('cat-');
 });
 
 test('记一笔拒绝小数件数和瓶数，不静默取整', async ({ page }) => {

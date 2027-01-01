@@ -369,6 +369,11 @@ const zh: Dict = {
   stEmpty: '暂无盘点单',
   stLinesGroupBy: '按品类 + 品牌分组',
   stTotals: '合计',
+  stProduct: '商品',
+  stNote: '备注',
+  dealUnitPrice: '成交单价',
+  corruptBanner: '本地数据损坏：现在看到的是演示数据，你的原始数据已单独备份（可在“数据备份”里下载）。',
+  corruptBarOpen: '打开数据备份',
   // ===== 预警规则 =====
   ruleTitle: '预警规则',
   ruleSub: '总部默认 + 门店覆盖',
@@ -821,6 +826,11 @@ const en: Dict = {
   stEmpty: 'No stocktake tasks yet',
   stLinesGroupBy: 'Group by category + brand',
   stTotals: 'Totals',
+  stProduct: 'Product',
+  stNote: 'Note',
+  dealUnitPrice: 'Unit price',
+  corruptBanner: 'Local data was corrupted: this is demo data. Your original content was backed up and can be downloaded from “Backup”.',
+  corruptBarOpen: 'Open backup',
   // ===== Alert Rules =====
   ruleTitle: 'Alert Rules',
   ruleSub: 'HQ defaults + store overrides',

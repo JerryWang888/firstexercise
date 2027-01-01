@@ -21,6 +21,10 @@
 </script>
 </head>
 <body>
+<div id="corruptBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#7a1f1f;color:#fff;padding:10px 12px;font-size:13px;line-height:1.4;align-items:center;gap:10px;justify-content:space-between">
+  <span data-i18n="corruptBanner">本地数据损坏：现在看到的是演示数据，你的原始数据已单独备份（可在“数据备份”里下载）。</span>
+  <button class="btn-ghost sm" id="corruptBarBtn" data-i18n="corruptBarOpen" style="color:#fff;border-color:rgba(255,255,255,.55);white-space:nowrap">打开数据备份</button>
+</div>
 <div class="app">
   <!-- 顶栏 -->
   <header class="topbar">
@@ -305,10 +309,10 @@
         <label class="field-s"><span data-i18n="stCat">品类（可选）</span>
           <select id="stCatSel">
             <option value="">—</option>
-            <option value="baijiu" data-i18n="cat-baijiu">白酒</option>
-            <option value="wine" data-i18n="cat-wine">葡萄酒</option>
-            <option value="whisky" data-i18n="cat-whisky">威士忌</option>
-            <option value="beer" data-i18n="cat-beer">啤酒</option>
+            <option value="baijiu" data-i18n="catBaijiu">白酒</option>
+            <option value="wine" data-i18n="catWine">葡萄酒</option>
+            <option value="whisky" data-i18n="catWhisky">威士忌</option>
+            <option value="beer" data-i18n="catBeer">啤酒</option>
           </select>
         </label>
         <label class="field-s"><span data-i18n="stBrand">品牌（可选）</span>

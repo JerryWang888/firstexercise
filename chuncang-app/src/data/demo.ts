@@ -1547,7 +1547,8 @@ function enhanceProducts(products: Product[]): Product[] {
     if (year) parts.push(`${year}年`);
     parts.push('2026-12入库');
     const spec = parts.join(' · ');
-    return { ...p, spec };
+    // 原始数据的参考售价按“元”记录，商品模型用“分”，这里统一换算，避免 1.03 元这种亏本售价
+    return { ...p, spec, referencePriceFen: Math.round(p.referencePriceFen * 100) };
   });
 }
 

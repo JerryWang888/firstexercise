@@ -1,6 +1,8 @@
 // 全局角色状态（提前声明供 submitRecord 使用）
 type Role = 'boss' | 'sales' | 'warehouse' | 'finance';
 var currentRole: Role = (localStorage.getItem('chuncang-role') as Role) || 'boss';
+/** 登录云端后角色由账号决定，禁止在本机切换 */
+let roleLocked = false;
 
 import { Store, STORAGE_KEY, browserStorage } from './application/store';
 import {
@@ -125,6 +127,11 @@ function errorKey(code: string): string {
 
 let corrupted = false;
 let corruptBackupKey = '';
+/** 恢复真实数据后不再需要用常驻警示条提醒“当前是演示数据” */
+function hideCorruptBar(): void {
+  const bar = document.querySelector<HTMLElement>('#corruptBar');
+  if (bar) bar.style.display = 'none';
+}
 function createStore(): Store {
   const storage = browserStorage();
   try {
@@ -1005,7 +1012,8 @@ function syncRecord(forcePrice: boolean): void {
     sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)} → ${qtyText(model, stock.totalBottles + quantity, product)}</b>`;
   } else if (ui.recordType === 'out') {
     const profit = (priceFen - stock.averageCostFen) * quantity;
-    sum.innerHTML = `<span>${t(model, 'profit')}</span><b class="${profit >= 0 ? 'up' : 'down'}">${signedMoney(profit)}</b>`;
+    const amount = priceFen * quantity;
+    sum.innerHTML = `<span>${t(model, 'dealUnitPrice')} ${money(priceFen)} × ${quantity} = ${money(amount)} · ${t(model, 'profit')}</span><b class="${profit >= 0 ? 'up' : 'down'}">${signedMoney(profit)}</b>`;
   } else if (ui.recordType === 'move') {
     sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)}</b>`;
   } else {
@@ -1156,11 +1164,12 @@ function submitRecord(): void {
   if (!product) return;
   const quantity = draftQuantity(draft, product);
 
-  // 销售角色不能直接入库/调拨，避免绕过单据；出库与盘点差异仍走各自的销售单/审批流程
-  if (currentRole === 'sales' && ['in', 'move'].includes(draft.type)) {
+  // 销售角色不能直接做出入库/调拨/报损，避免绕过销售单与审批
+  const salesBlocked: RecType[] = ['in', 'out', 'move', 'return', 'exchange', 'damage', 'supplier-return', 'internal'];
+  if (currentRole === 'sales' && salesBlocked.includes(draft.type)) {
     showToast(model.lang === 'zh'
-      ? '销售角色不能直接入库或调拨，入库请找仓管，销售出货请走销售单'
-      : 'Sales role cannot receive or transfer stock; use sales orders for outbound');
+      ? '销售角色不能直接用记一笔改动库存，出货请走销售单，入库/调拨请找仓管'
+      : 'Sales role cannot change stock directly; use sales orders for outbound');
     return;
   }
 
@@ -1667,6 +1676,13 @@ function bind(): void {
 
   el('#roleSelect').addEventListener('change', (event) => {
     const role = (event.target as HTMLSelectElement).value as Role;
+    if (roleLocked) {
+      (event.target as HTMLSelectElement).value = currentRole;
+      showToast(vm().lang === 'zh'
+        ? '已登录云端账号，角色由账号决定，不能在本地切换'
+        : 'Signed in to the cloud: the role comes from your account');
+      return;
+    }
     applyRole(role);
     // 切换角色后回到库存页，避免上一角色已渲染的报表/台账内容残留
     closeAll();
@@ -1675,6 +1691,7 @@ function bind(): void {
     renderAll();
   });
   applyRole(currentRole);
+
 
   // ===== 操作日志 =====
   interface LogEntry {
@@ -2140,9 +2157,15 @@ function bind(): void {
     safetyStockBottles: number;
     referencePriceFen: number;
     stock: { store: number; warehouse: number; transit: number; consignment: number };
-    status: 'ok' | 'dup' | 'err' | 'merge';
+    status: 'ok' | 'dup' | 'err' | 'merge' | 'ambiguous';
     error?: string;
     product?: Product;
+    /** 与库存商品的匹配方式：条码 / 名称+规格完全一致 / 仅名称相同 */
+    matchKind?: 'barcode' | 'exact' | 'name';
+    /** 仅名称相同时的候选商品 id，供用户选择合并目标 */
+    candidates?: string[];
+    /** 仅名称相同时的逐行处理：'new' 按新商品导入，其它值为合并目标商品 id */
+    mergeTarget?: string;
     /** 与库存中已有商品同名同规格时记录其 id，供“合并库存”使用 */
     existingProductId?: string;
     /** 文件内重复的行不参与合并 */
@@ -2168,13 +2191,36 @@ function bind(): void {
         continue;
       }
       if (row.existingProductId) {
+        const byBarcode = row.matchKind === 'barcode';
         if (importDuplicateMode === 'merge') {
           row.status = 'merge';
-          row.error = model.lang === 'zh' ? '同名商品，合并库存' : 'Same product, merge stock';
+          row.error = model.lang === 'zh'
+            ? (byBarcode ? '条码相同，合并库存' : '同名同规格，合并库存')
+            : (byBarcode ? 'Same barcode, merge stock' : 'Same name and spec, merge stock');
         } else {
           row.status = 'dup';
-          row.error = model.lang === 'zh' ? '库存中已存在同款酒品' : 'Product already exists';
+          row.error = model.lang === 'zh'
+            ? (byBarcode ? '库存中已有相同条码' : '库存中已存在同款酒品')
+            : (byBarcode ? 'Barcode already exists' : 'Product already exists');
         }
+        continue;
+      }
+      if (row.matchKind === 'name') {
+        if (row.mergeTarget === 'new') {
+          row.status = 'ok';
+          row.error = model.lang === 'zh' ? '同名不同规格，按新商品导入' : 'Same name, different spec: new product';
+          continue;
+        }
+        if (row.mergeTarget) {
+          row.existingProductId = row.mergeTarget;
+          row.status = 'merge';
+          row.error = model.lang === 'zh' ? '同名不同规格，合并到所选商品' : 'Same name, different spec: merged';
+          continue;
+        }
+        row.status = 'ambiguous';
+        row.error = model.lang === 'zh'
+          ? '同名不同规格，请选择合并目标或确认新建'
+          : 'Same name, different spec: choose merge target or new';
         continue;
       }
       row.status = 'ok';
@@ -2309,12 +2355,20 @@ function bind(): void {
       '白酒': 'baijiu', '红酒': 'wine', '葡萄酒': 'wine', '洋酒': 'whisky', '威士忌': 'whisky', '啤酒': 'beer',
       baijiu: 'baijiu', wine: 'wine', whisky: 'whisky', beer: 'beer'
     };
-    const existingByKey = new Map<string, Product>(
-      model.products.map(product => [
-        `${product.nameZh.trim().toLowerCase()}|${(product.spec ?? '').trim().toLowerCase()}`,
-        product
-      ])
-    );
+    // 查重优先级：条码 > 名称；规格文字不再作为唯一判定依据
+    const norm = (value: string): string => value.trim().toLowerCase().replace(/\s+/g, '');
+    const byBarcode = new Map<string, Product>();
+    const byName = new Map<string, Product[]>();
+    for (const product of model.products) {
+      if (product.barcode && product.barcode.trim()) byBarcode.set(norm(product.barcode), product);
+      for (const candidateName of [product.nameZh, product.nameEn]) {
+        const key = norm(candidateName ?? '');
+        if (!key) continue;
+        const list = byName.get(key) ?? [];
+        if (!list.some(item => item.id === product.id)) list.push(product);
+        byName.set(key, list);
+      }
+    }
     const fileKeys = new Set<string>();
 
     importParsedRows = [];
@@ -2364,10 +2418,18 @@ function bind(): void {
       };
 
       const spec = cell(specIdx);
-      const key = `${name.toLowerCase()}|${spec.toLowerCase()}`;
-      const fileDuplicate = fileKeys.has(key);
-      fileKeys.add(key);
-      const existing = existingByKey.get(key);
+      const barcodeValue = cell(barcodeIdx);
+      const nameKey = norm(name);
+      const specKey = norm(spec);
+      const fileKey = barcodeValue ? `bc:${norm(barcodeValue)}` : `nm:${nameKey}|${specKey}`;
+      const fileDuplicate = fileKeys.has(fileKey);
+      fileKeys.add(fileKey);
+
+      const barcodeHit = barcodeValue ? byBarcode.get(norm(barcodeValue)) : undefined;
+      const nameHits = nameKey ? (byName.get(nameKey) ?? []) : [];
+      const exactHit = barcodeHit ?? nameHits.find(product => norm(product.spec ?? '') === specKey);
+      const matchKind: ImportRow['matchKind'] = barcodeHit ? 'barcode' : exactHit ? 'exact' : nameHits.length > 0 ? 'name' : undefined;
+      const candidates = matchKind === 'name' ? nameHits.map(product => product.id) : [];
 
       const product: Product | undefined = errors.length > 0 ? undefined : {
         id: `import_${Date.now()}_${i}`,
@@ -2395,7 +2457,9 @@ function bind(): void {
         status: errors.length > 0 ? 'err' : 'ok',
         ...(errors.length > 0 ? { parseError: errors.join('；') } : {}),
         ...(fileDuplicate ? { fileDuplicate: true } : {}),
-        ...(existing && !fileDuplicate ? { existingProductId: existing.id } : {}),
+        ...(matchKind ? { matchKind } : {}),
+        ...(candidates.length > 0 ? { candidates } : {}),
+        ...(exactHit && !fileDuplicate ? { existingProductId: exactHit.id } : {}),
         ...(product ? { product } : {})
       });
     }
@@ -2411,40 +2475,59 @@ function bind(): void {
     const mergeCount = importParsedRows.filter(row => row.status === 'merge').length;
     const dupCount = importParsedRows.filter(row => row.status === 'dup').length;
     const errCount = importParsedRows.filter(row => row.status === 'err').length;
-    const blocked = dupCount + errCount > 0;
+    const ambiguousCount = importParsedRows.filter(row => row.status === 'ambiguous').length;
+    const exactMatchCount = importParsedRows.filter(row => row.matchKind === 'barcode' || row.matchKind === 'exact').length;
+    const blocked = dupCount + errCount + ambiguousCount > 0;
     const importable = okCount + mergeCount;
 
-    const modeSelect = `<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:12px">
-      <span>${zh ? '与库存同名商品：' : 'Same-name products:'}</span>
+    const modeSelect = exactMatchCount === 0 ? '' : `<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:12px">
+      <span>${zh ? `与库存同名/同条码（${exactMatchCount} 条）：` : `Matched in stock (${exactMatchCount}):`}</span>
       <select id="importDuplicateMode" style="font-size:12px;padding:2px 6px">
         <option value="skip"${importDuplicateMode === 'skip' ? ' selected' : ''}>${zh ? '跳过，不导入该行' : 'Skip these rows'}</option>
         <option value="merge"${importDuplicateMode === 'merge' ? ' selected' : ''}>${zh ? '合并到现有商品库存' : 'Merge into existing stock'}</option>
       </select>
     </div>`;
 
+    const bulkNew = ambiguousCount === 0 ? '' : `<button class="btn-ghost sm" id="importBulkNew" style="font-size:11px;margin-left:8px">${zh ? `全部按新商品导入（${ambiguousCount} 条）` : `Import all as new (${ambiguousCount})`}</button>`;
+
     const summary = `<div style="margin-bottom:8px;font-size:12px">
       <span style="color:#4ea87a">✓ ${okCount} ${zh ? '条新建' : 'new'}</span> ·
       <span style="color:#b8862f">⚠ ${mergeCount} ${zh ? '条合并' : 'merge'}</span> ·
       <span style="color:#b8862f">⚠ ${dupCount} ${zh ? '条重复' : 'duplicates'}</span> ·
       <span style="color:#e15a4b">✗ ${errCount} ${zh ? '条错误' : 'errors'}</span>
+      ${ambiguousCount > 0 ? `· <span style="color:#b8862f">? ${ambiguousCount} ${zh ? '条同名待确认' : 'same-name pending'}</span>${bulkNew}` : ''}
     </div>` + modeSelect + (blocked
       ? `<div style="margin-bottom:8px;font-size:12px;color:#e15a4b">${zh
-          ? (dupCount > 0 && importDuplicateMode === 'skip'
-              ? '存在错误或重复行，本次不会导入任何数据。可将同名商品改为“合并到现有商品库存”，或修正后重新选择文件。'
-              : '存在错误行，本次不会导入任何数据。请修正后重新选择文件。')
-          : 'Errors or duplicates found; nothing will be imported.'}</div>`
+          ? (ambiguousCount > 0
+              ? `有 ${ambiguousCount} 条酒品与库存同名但规格不同：请在下表逐行选择“合并到哪条”或“按新商品导入”，否则不会导入任何数据。`
+              : dupCount > 0 && importDuplicateMode === 'skip'
+                ? '存在错误或重复行，本次不会导入任何数据。可将同名商品改为“合并到现有商品库存”，或修正后重新选择文件。'
+                : '存在错误行，本次不会导入任何数据。请修正后重新选择文件。')
+          : 'Errors, duplicates or unresolved same-name rows found; nothing will be imported.'}</div>`
       : '');
 
     const rows = importParsedRows.slice(0, 20).map(row => {
-      const cls = row.status === 'err' ? 'err' : row.status === 'dup' ? 'dup' : 'ok';
+      const cls = row.status === 'err' ? 'err' : row.status === 'dup' ? 'dup' : row.status === 'ambiguous' ? 'dup' : 'ok';
       const total = row.stock.store + row.stock.warehouse + row.stock.transit + row.stock.consignment;
+      const statusCell = row.status === 'ambiguous'
+        ? `<select class="import-row-target" data-row="${row.rowNumber}" style="font-size:11px;padding:1px 4px">
+            <option value="">${zh ? '请选择…' : 'Choose…'}</option>
+            <option value="new"${row.mergeTarget === 'new' ? ' selected' : ''}>${zh ? '按新商品导入' : 'Import as new'}</option>
+            ${(row.candidates ?? []).map(id => {
+              const candidate = productById(model, id);
+              if (!candidate) return '';
+              const label = `${candidate.nameZh}${candidate.spec ? ` · ${candidate.spec}` : ''}`;
+              return `<option value="${id}"${row.mergeTarget === id ? ' selected' : ''}>${zh ? '合并到 ' : 'Merge into '}${esc(label)}</option>`;
+            }).join('')}
+          </select>`
+        : esc(row.error ?? '✓');
       return `<tr class="${cls}">
         <td>${row.rowNumber}</td>
         <td>${esc(row.name)}</td>
         <td>${esc(row.brand)}</td>
         <td>${esc(t(model, `cat${row.category.charAt(0).toUpperCase()}${row.category.slice(1)}`))}</td>
         <td class="r">${total}</td>
-        <td>${esc(row.error ?? '✓')}</td>
+        <td>${statusCell}</td>
       </tr>`;
     }).join('');
 
@@ -2469,13 +2552,34 @@ function bind(): void {
         renderImportPreview();
       };
     }
+    el('#importPreviewBody').querySelectorAll<HTMLSelectElement>('.import-row-target').forEach(node => {
+      node.onchange = () => {
+        const rowNumber = Number(node.dataset.row);
+        const row = importParsedRows.find(item => item.rowNumber === rowNumber);
+        if (!row) return;
+        row.mergeTarget = node.value === '' ? undefined : node.value;
+        if (!row.mergeTarget) row.existingProductId = undefined;
+        applyImportDuplicateMode();
+        renderImportPreview();
+      };
+    });
+    const bulkNewBtn = document.querySelector<HTMLButtonElement>('#importBulkNew');
+    if (bulkNewBtn) {
+      bulkNewBtn.onclick = () => {
+        for (const row of importParsedRows) {
+          if (row.status === 'ambiguous') row.mergeTarget = 'new';
+        }
+        applyImportDuplicateMode();
+        renderImportPreview();
+      };
+    }
   }
 
   el('#importConfirmBtn').addEventListener('click', () => {
     const model = vm();
     const zh = model.lang === 'zh';
-    if (importParsedRows.some(row => row.status === 'err' || row.status === 'dup')) {
-      showToast(zh ? '存在错误或重复行，请修正后重新导入' : 'Fix errors or duplicates before importing');
+    if (importParsedRows.some(row => row.status === 'err' || row.status === 'dup' || row.status === 'ambiguous')) {
+      showToast(zh ? '存在错误、重复或待确认的同名行，请先处理' : 'Fix errors, duplicates or pending same-name rows before importing');
       return;
     }
     const okRows = importParsedRows.filter(row => row.status === 'ok' && row.product);
@@ -2669,6 +2773,7 @@ function bind(): void {
         const parsed = JSON.parse(String(reader.result ?? ''));
         const state = parsed?.state ?? parsed;
         store.restoreBackup(state);
+        hideCorruptBar();
         if (Array.isArray(parsed?.logs)) {
           localStorage.setItem('chuncang-logs', JSON.stringify(parsed.logs.slice(0, 200)));
         }
@@ -2727,6 +2832,14 @@ function bind(): void {
   let cloudConfig: CloudConfig | null = loadConfig(cloudStorage);
   let cloudSession: CloudSession | null = loadSession(cloudStorage);
   let cloudBusy = false;
+
+  // 上次登录过云端：角色以服务端账号为准，本机下拉框锁住
+  if (cloudSession) {
+    roleLocked = true;
+    applyRole(cloudSession.profile.role);
+    const roleSelect = document.querySelector<HTMLSelectElement>('#roleSelect');
+    if (roleSelect) roleSelect.disabled = true;
+  }
 
   function setCloudDisabled(selector: string, disabled: boolean): void {
     const node = document.querySelector<HTMLButtonElement>(selector);
@@ -2814,6 +2927,9 @@ function bind(): void {
     clearConfig(cloudStorage);
     cloudConfig = null;
     cloudSession = null;
+    roleLocked = false;
+    const roleSelect = document.querySelector<HTMLSelectElement>('#roleSelect');
+    if (roleSelect) roleSelect.disabled = false;
     const urlInput = document.querySelector<HTMLInputElement>('#cloudUrl');
     const keyInput = document.querySelector<HTMLInputElement>('#cloudKey');
     if (urlInput) urlInput.value = '';
@@ -2842,9 +2958,13 @@ function bind(): void {
       cloudSession = session;
       saveSession(cloudStorage, session);
       currentRole = session.profile.role;
+      roleLocked = true;
       localStorage.setItem('chuncang-role', session.profile.role);
       const roleSelect = document.querySelector<HTMLSelectElement>('#roleSelect');
-      if (roleSelect) roleSelect.value = session.profile.role;
+      if (roleSelect) {
+        roleSelect.value = session.profile.role;
+        roleSelect.disabled = true;
+      }
       const passwordInput = document.querySelector<HTMLInputElement>('#cloudPassword');
       if (passwordInput) passwordInput.value = '';
       addLog(zh ? '登录云端' : 'Cloud sign-in', email, undefined, session.profile.role);
@@ -2864,6 +2984,9 @@ function bind(): void {
     const zh = vm().lang === 'zh';
     clearSession(cloudStorage);
     cloudSession = null;
+    roleLocked = false;
+    const roleSelect = document.querySelector<HTMLSelectElement>('#roleSelect');
+    if (roleSelect) roleSelect.disabled = false;
     refreshCloudPanel();
     showToast(zh ? '已退出云端登录' : 'Signed out');
   });
@@ -2923,6 +3046,7 @@ function bind(): void {
         return;
       }
       store.restoreBackup(remote.state);
+      hideCorruptBar();
       cachedSeries = null;
       ui.compare = [];
       ui.selected = null;
@@ -4272,11 +4396,11 @@ bind();
 renderAll();
 
 if (corrupted) {
-  showToast(
-    vm().lang === 'zh'
-      ? '检测到本地数据损坏，原始内容已单独备份，可在“数据备份”里下载排查。已用空数据启动。'
-      : 'Local data was corrupted. The raw content was backed up; open “Backup” to download it.'
-  );
+  const bar = document.querySelector<HTMLElement>('#corruptBar');
+  if (bar) bar.style.display = 'flex';
+  document.querySelector<HTMLElement>('#corruptBarBtn')?.addEventListener('click', () => {
+    document.querySelector<HTMLElement>('#entryBackup')?.click();
+  });
 }
 if (corrupted) showToast(t(vm(), 'storageCorrupted'));
 window.setTimeout(maybeShowP0, 600);
