@@ -68,6 +68,8 @@ export interface SpiritStock {
   totalBottles: number;
   byWarehouse: Record<SellableWarehouse, number>;
   inTransit: number;
+  /** 在途库存占用的成本，独立核算，不计入可售库存均价 */
+  inTransitCostFen: number;
   remainingCostFen: number;
   averageCostFen: number;
   lastInboundAt?: number;

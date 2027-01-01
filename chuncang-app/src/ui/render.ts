@@ -1,6 +1,7 @@
 import type { InventoryAlert } from '../domain/alerts';
 import { DEFAULT_ALERT_RULES, type ResolvedAlertRule } from '../domain/alerts';
 import { getStock } from '../domain/inventory-projector';
+import { pendingBottlesBySpirit, pendingBottlesOf } from '../domain/sales-orders';
 import { splitCaseBottles } from '../domain/quantity';
 import type {
   Category,
@@ -468,15 +469,9 @@ export function todayTop3Html(vm: ViewModel): string {
 /** 实际可售库存 = 账面库存 - 订单预留 - 待发货 */
 export function sellableStockHtml(vm: ViewModel): string {
   const totalBottles = vm.inventory.totalBottles;
-  // 待发货订单占用的库存
-  const pendingBottles = vm.salesOrders
-    .filter(o => o.status === 'pending')
-    .reduce((s, o) => {
-      const p = productById(vm, o.spiritId);
-      return s + o.cases * (p?.bottlesPerCase ?? 6) + o.bottles;
-    }, 0);
-  // 已发货但可能退货的（简化：只算 pending）
-  const reservedBottles = pendingBottles;
+  // 待发货订单占用的库存（由销售单派生，同一批货只在这里扣一次）
+  const reservedBottles = Object.values(pendingBottlesBySpirit(vm.salesOrders, vm.products))
+    .reduce((sum, count) => sum + count, 0);
   const sellable = totalBottles - reservedBottles;
 
   return `<div class="sellable-stock">
@@ -496,6 +491,7 @@ export function stockCardHtml(vm: ViewModel, product: Product): string {
   const status = statusOf(vm, product);
   const series = vm.series[product.id] ?? [];
   const pnl = pnlFen(vm, product);
+  const pending = pendingBottlesOf(vm.salesOrders, vm.products, product.id);
   return `<div class="card" data-sp="${product.id}">
     <div class="card-top">
       <div style="min-width:0;flex:1">
@@ -509,6 +505,7 @@ export function stockCardHtml(vm: ViewModel, product: Product): string {
       <span class="unit">${t(vm, 'stockAfter')}</span>
       ${sparkline(series, 78, 30)}
     </div>
+    ${pending > 0 ? `<div class="c-sub" style="margin-top:4px">${t(vm, 'pendingShip')} ${qtyText(vm, pending, product)} · ${t(vm, 'sellableQty')} ${qtyText(vm, stock.totalBottles - pending, product)}</div>` : ''}
     <div class="c-foot">
       <span>${t(vm, 'holdCost')} <b>${money(stock.averageCostFen)}</b></span>
       <span>${t(vm, 'priceNow')} <b>${money(product.referencePriceFen)}</b></span>
@@ -525,6 +522,7 @@ export function tableRowHtml(vm: ViewModel, product: Product, selected: boolean)
   const stock = stockOf(vm, product.id);
   const status = statusOf(vm, product);
   const pnl = pnlFen(vm, product);
+  const pending = pendingBottlesOf(vm.salesOrders, vm.products, product.id);
   const warehouses = (['store', 'warehouse', 'transit', 'consignment'] as WarehouseId[])
     .filter(id => (id === 'transit' ? stock.inTransit : stock.byWarehouse[id]) > 0)
     .map(id => warehouseName(vm, id))
@@ -538,7 +536,7 @@ export function tableRowHtml(vm: ViewModel, product: Product, selected: boolean)
     <td><div class="t-name">${esc(nameOf(product, vm.lang))}</div><div class="t-sub" style="font-size:10px;color:var(--muted)">${esc(product.spec ?? '')}</div></td>
     <td style="font-size:11px">${esc(brand)}</td>
     <td style="font-size:11px;color:var(--muted)">${warehouses || warehouseName(vm, 'warehouse')}</td>
-    <td class="r">${qtyText(vm, stock.totalBottles, product)}</td>
+    <td class="r">${qtyText(vm, stock.totalBottles, product)}${pending > 0 ? `<div style="font-size:10px;color:var(--muted)">${t(vm, 'pendingShip')} ${qtyText(vm, pending, product)}</div>` : ''}</td>
     <td class="r">${money(stock.averageCostFen)}</td>
     <td class="r">${money(product.referencePriceFen)}</td>
     <td class="r"><span class="${pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'flat'}">${signedMoney(pnl)}</span></td>
@@ -641,8 +639,16 @@ export function detailHtml(vm: ViewModel, product: Product, mobile: boolean, ran
     .filter(alert => alert.spiritId === product.id)
     .map(alert => ({ createdAt: alert.createdAt, level: alert.level }));
   const ranges = [30, 90, 360];
+  const pending = pendingBottlesOf(vm.salesOrders, vm.products, product.id);
   const rows: Array<[string, string]> = [
     [t(vm, 'stockAfter'), qtyText(vm, stock.totalBottles, product)],
+    ...(pending > 0
+      ? ([
+          [t(vm, 'pendingShip'), qtyText(vm, pending, product)],
+          [t(vm, 'sellableQty'), qtyText(vm, stock.totalBottles - pending, product)]
+        ] as Array<[string, string]>)
+      : []),
+    ...(stock.inTransit > 0 ? ([[t(vm, 'whTransit'), qtyText(vm, stock.inTransit, product)]] as Array<[string, string]>) : []),
     [t(vm, 'holdCost'), money(stock.averageCostFen)],
     [t(vm, 'priceNow'), money(product.referencePriceFen)],
     [t(vm, 'pnl'), signedMoney(pnl)],

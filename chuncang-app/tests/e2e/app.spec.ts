@@ -1107,3 +1107,114 @@ test('记一笔拒绝小数件数和瓶数，不静默取整', async ({ page }) 
   await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
   expect((await snapshot(page)).entries).toHaveLength(before.entries.length + 1);
 });
+
+test('回车键提交记一笔：移动端「前往」等同点确认', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const product = before.products[0];
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="in"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('2');
+  await page.locator('#recBottle').press('Enter');
+
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length + 1);
+});
+
+test('在途入库与在途到货：在途增加、到货转入门店后库存增加', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const product = before.products[0];
+  const transitOf = (state: any): number =>
+    state.entries
+      .filter((entry: any) => entry.spiritId === product.id && entry.warehouse === 'transit')
+      .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+  const storeOf = (state: any): number =>
+    state.entries
+      .filter((entry: any) => entry.spiritId === product.id && entry.warehouse === 'store')
+      .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+
+  // 没有在途库存时到货必须被拒绝，且不产生流水
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="transit-arrive"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recTo').selectOption('store');
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('5');
+  await expect(page.locator('#recFromWrap')).toBeHidden();
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  await expect(page.locator('#toast')).toContainText('库存不足');
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+  await page.locator('[data-close="recordSheet"]').click();
+
+  // 在途入库：不选仓位，只记在途
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="transit-in"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('5');
+  await page.locator('#recPrice').fill('100');
+  await expect(page.locator('#recWhWrap')).toBeHidden();
+  await expect(page.locator('#recSum')).toContainText('在途');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+
+  const afterIn = await snapshot(page);
+  expect(transitOf(afterIn)).toBe(transitOf(before) + 5);
+  expect(storeOf(afterIn)).toBe(storeOf(before));
+
+  // 在途到货：转入门店，在途清零、门店 +5
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="transit-arrive"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recTo').selectOption('store');
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('5');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+
+  const afterArrive = await snapshot(page);
+  expect(transitOf(afterArrive)).toBe(transitOf(before));
+  expect(storeOf(afterArrive)).toBe(storeOf(before) + 5);
+});
+
+test('待交付（已下单未发货）在库存与销售单表单可见', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+  const pending = state.salesOrders.filter((order: any) => order.status === 'pending');
+  expect(pending.length).toBeGreaterThan(0);
+
+  const bpcOf = (spiritId: string): number => {
+    const found = state.products.find((item: any) => item.id === spiritId);
+    return Number(found?.bottlesPerCase ?? 6);
+  };
+  const bottlesOf = (order: any): number => Number(order.cases) * bpcOf(order.spiritId) + Number(order.bottles);
+  const totalPending = pending.reduce((sum: number, order: any) => sum + bottlesOf(order), 0);
+
+  // 顶部可售公式：订单预留 = 全部待交付瓶数
+  const reserved = (await page.locator('#sellableStock .sellable-item').nth(1).textContent()) ?? '';
+  expect(Number(reserved.replace(/[^\d]/g, ''))).toBe(totalPending);
+
+  // 该款酒的库存详情显示待交付与可售
+  const order = pending.find((item: any) => bottlesOf(item) > 0);
+  const product = state.products.find((item: any) => item.id === order.spiritId);
+  const expected = pending
+    .filter((item: any) => item.spiritId === order.spiritId)
+    .reduce((sum: number, item: any) => sum + bottlesOf(item), 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#topSearch').fill(product.nameZh);
+  await page.locator(`#tableBody tr[data-sp="${order.spiritId}"]`).first().click();
+  await expect(page.locator('#panelBody')).toContainText('待交付');
+  await expect(page.locator('#panelBody')).toContainText('可售');
+
+  // 新建销售单时显示该款酒的待交付瓶数
+  await page.locator('#topSearch').fill('');
+  await page.locator('.tab[data-view="sales"]').click();
+  await page.locator('#newSoBtn').click();
+  await page.locator('#soSpiritInput').selectOption(order.spiritId);
+  await expect(page.locator('#soStockHint')).toContainText(`待交付 ${expected} 瓶`);
+});

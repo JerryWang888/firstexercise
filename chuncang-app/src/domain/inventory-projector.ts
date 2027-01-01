@@ -8,6 +8,7 @@ function emptyStock(spiritId: string): SpiritStock {
     totalBottles: 0,
     byWarehouse: { store: 0, warehouse: 0, consignment: 0 },
     inTransit: 0,
+    inTransitCostFen: 0,
     remainingCostFen: 0,
     averageCostFen: 0
   };
@@ -45,16 +46,23 @@ export function projectInventory(entries: readonly LedgerEntry[]): Inventory {
     const stock = (spirits[entry.spiritId] ??= emptyStock(entry.spiritId));
 
     if (entry.warehouse === 'transit') {
+      // 在途只累计数量与在途成本，不进入可售库存与可售均价
       stock.inTransit += entry.bottlesDelta;
+      stock.inTransitCostFen += entry.costDeltaFen;
     } else {
       stock.byWarehouse[entry.warehouse] += entry.bottlesDelta;
       stock.totalBottles += entry.bottlesDelta;
+      stock.remainingCostFen += entry.costDeltaFen;
     }
 
-    stock.remainingCostFen += entry.costDeltaFen;
-
     if (reversed.has(entry.id)) continue;
-    if (entry.bottlesDelta > 0 && entry.kind !== 'transfer-in' && entry.kind !== 'undo' && entry.kind !== 'reversal') {
+    if (
+      entry.bottlesDelta > 0 &&
+      entry.warehouse !== 'transit' &&
+      entry.kind !== 'transfer-in' &&
+      entry.kind !== 'undo' &&
+      entry.kind !== 'reversal'
+    ) {
       stock.lastInboundAt = entry.occurredAt;
     }
     if (entry.bottlesDelta < 0 && entry.kind === 'out') {

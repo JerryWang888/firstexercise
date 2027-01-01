@@ -531,6 +531,7 @@
           </div>
           <label class="field-b"><span>成交单价（元/瓶）*</span><input id="soPriceInput" type="number" min="0" step="0.01" required></label>
           <label class="field-b"><span>备注</span><input id="soNoteInput" type="text"></label>
+          <div class="dim" id="soStockHint"></div>
           <div class="dim">确认后仅创建待发货订单；点击“确认发货”时才扣减库存。</div>
         </div>
         <div class="modal-foot">
@@ -837,6 +838,8 @@
       <button data-rt="damage" data-i18n="rDamage">破损</button>
       <button data-rt="supplier-return" data-i18n="rSupplierReturn">供应商退货</button>
       <button data-rt="internal" data-i18n="rInternal">内部领用</button>
+      <button data-rt="transit-in" data-i18n="rTransitIn">在途入库</button>
+      <button data-rt="transit-arrive" data-i18n="rTransitArrive">在途到货</button>
     </div>
     <div class="fld">
       <div class="record-product-head">
@@ -846,12 +849,12 @@
       <select id="recSpirit"></select>
     </div>
     <div id="recWhWrap" class="qty-row">
-      <div class="fld">
+      <div class="fld" id="recFromWrap">
         <label id="whLabel" data-i18n="fWh">仓位</label>
         <select id="recWh"></select>
       </div>
       <div class="fld" id="recToWrap" hidden>
-        <label data-i18n="fWhTo">调至</label>
+        <label id="recToLabel" data-i18n="fWhTo">调至</label>
         <select id="recTo"></select>
       </div>
     </div>

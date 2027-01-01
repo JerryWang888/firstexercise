@@ -188,6 +188,66 @@ export function transferStock(
   ]);
 }
 
+export interface TransitArriveInput {
+  to: SellableWarehouse;
+  cases: number;
+  bottles: number;
+  note?: string;
+}
+
+/**
+ * 在途到货：从「在途」仓转入门店/仓库。
+ * 一次到货生成两条流水（在途转出 + 目标仓转入），成本按在途均价结转，
+ * 在途没有成本时退回可售均价、再退回参考价，避免成本凭空出现或丢失。
+ */
+export function arriveFromTransit(
+  inventory: Inventory,
+  product: Product,
+  input: TransitArriveInput,
+  ctx: CommandContext
+): Result<LedgerEntry[]> {
+  if (!isSellableWarehouse(input.to)) return fail('INVALID_WAREHOUSE', '到货仓位不合法');
+
+  const quantity = quantityOf(input, product);
+  if (!quantity.ok) return fail(quantity.error.code, quantity.error.message);
+
+  const bottles = quantity.value;
+  const stock = getStock(inventory, product.id);
+  if (stock.inTransit < bottles) return fail('INSUFFICIENT_STOCK', '在途库存不足');
+
+  const transitUnitCost = stock.inTransit > 0 ? roundHalfUp(stock.inTransitCostFen / stock.inTransit) : 0;
+  const unitCostFen = transitUnitCost > 0 ? transitUnitCost : stock.averageCostFen || product.referencePriceFen;
+  // 全部到货时直接结转剩余在途成本，避免除法尾差留在在途仓
+  const costFen = bottles >= stock.inTransit && transitUnitCost > 0 ? stock.inTransitCostFen : unitCostFen * bottles;
+
+  const transferId = ctx.nextId();
+  const base = {
+    spiritId: product.id,
+    occurredAt: ctx.now,
+    transferId,
+    ...(input.note ? { note: input.note } : {})
+  };
+
+  return ok([
+    {
+      ...base,
+      id: ctx.nextId(),
+      warehouse: 'transit',
+      kind: 'transfer-out',
+      bottlesDelta: -bottles,
+      costDeltaFen: -costFen
+    },
+    {
+      ...base,
+      id: ctx.nextId(),
+      warehouse: input.to,
+      kind: 'transfer-in',
+      bottlesDelta: bottles,
+      costDeltaFen: costFen
+    }
+  ]);
+}
+
 export function adjustStock(
   inventory: Inventory,
   product: Product,
@@ -294,11 +354,16 @@ function projectAfter(inventory: Inventory, entries: readonly LedgerEntry[]): Re
       if (stock.inTransit + entry.bottlesDelta < 0) {
         return fail('INSUFFICIENT_STOCK', '在途库存不足，无法撤销');
       }
-    } else if (stock.byWarehouse[entry.warehouse] + entry.bottlesDelta < 0) {
-      return fail('INSUFFICIENT_STOCK', '库存已发生变动，无法直接撤销该入库');
-    }
-    if (stock.remainingCostFen + entry.costDeltaFen < 0) {
-      return fail('INSUFFICIENT_STOCK', '库存成本已发生变动，无法直接撤销');
+      if (stock.inTransitCostFen + entry.costDeltaFen < 0) {
+        return fail('INSUFFICIENT_STOCK', '在途成本已发生变动，无法直接撤销');
+      }
+    } else {
+      if (stock.byWarehouse[entry.warehouse] + entry.bottlesDelta < 0) {
+        return fail('INSUFFICIENT_STOCK', '库存已发生变动，无法直接撤销该入库');
+      }
+      if (stock.remainingCostFen + entry.costDeltaFen < 0) {
+        return fail('INSUFFICIENT_STOCK', '库存成本已发生变动，无法直接撤销');
+      }
     }
   }
   return ok(true);

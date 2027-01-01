@@ -26,8 +26,9 @@ import {
   type CloudSession
 } from './application/cloud';
 import { marketSeries } from './data/market';
-import { adjustStock, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
+import { adjustStock, arriveFromTransit, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
 import { projectReport, startOfDay, startOfMonth, startOfYear, endOfDay, endOfMonth, endOfYear } from './domain/report-projector';
+import { pendingBottlesOf } from './domain/sales-orders';
 import { yuanToFen } from './domain/money';
 import type { ApprovalRequest, Category, Customer, LedgerEntry, Product, SellableWarehouse, UserRole, WarehouseId } from './domain/models';
 import {
@@ -76,7 +77,7 @@ import {
 } from './ui/render';
 
 type View = 'stock' | 'alert' | 'market' | 'sales' | 'report' | 'customer' | 'gift' | 'ledgers' | 'stocktake' | 'approval' | 'restock' | 'clearance';
-type RecType = 'in' | 'out' | 'move' | 'check' | 'return' | 'exchange' | 'damage' | 'supplier-return' | 'internal';
+type RecType = 'in' | 'out' | 'move' | 'check' | 'return' | 'exchange' | 'damage' | 'supplier-return' | 'internal' | 'transit-in' | 'transit-arrive';
 type Filter = 'all' | StockStatus;
 
 const DAY = 86_400_000;
@@ -1027,19 +1028,26 @@ function syncRecord(forcePrice: boolean): void {
   if (!product) return;
   const stock = stockOf(model, product.id);
 
-  el('#recordStockHint').textContent = qtyText(model, stock.totalBottles, product);
+  el('#recordStockHint').textContent = ui.recordType === 'transit-in' || ui.recordType === 'transit-arrive'
+    ? `${t(model, 'whTransit')} ${qtyText(model, stock.inTransit, product)} · ${qtyText(model, stock.totalBottles, product)}`
+    : qtyText(model, stock.totalBottles, product);
   document.querySelectorAll<HTMLElement>('#recType button').forEach(button => {
     button.classList.toggle('on', button.dataset.rt === ui.recordType);
   });
-  el('#recToWrap').hidden = ui.recordType !== 'move' && ui.recordType !== 'exchange';
-  el('#recPriceWrap').hidden = ui.recordType === 'move' || ui.recordType === 'check' || ui.recordType === 'exchange';
+  el('#recWhWrap').hidden = ui.recordType === 'transit-in';
+  el('#recFromWrap').hidden = ui.recordType === 'transit-arrive';
+  el('#recToWrap').hidden = ui.recordType !== 'move' && ui.recordType !== 'exchange' && ui.recordType !== 'transit-arrive';
+  el('#recToLabel').textContent = ui.recordType === 'transit-arrive' ? t(model, 'fWhToArrive') : t(model, 'fWhTo');
+  el('#recPriceWrap').hidden =
+    ui.recordType === 'move' || ui.recordType === 'check' || ui.recordType === 'exchange' || ui.recordType === 'transit-arrive';
   el('#recNoteWrap').hidden = ui.recordType === 'check';
   const priceLabelMap: Record<string, string> = {
     out: t(model, 'fPrice'),
     return: t(model, 'fPrice'),
     'supplier-return': t(model, 'fCost'),
     damage: t(model, 'fCost'),
-    internal: t(model, 'fCost')
+    internal: t(model, 'fCost'),
+    'transit-in': t(model, 'fCost')
   };
   el('#priceLabel').textContent = priceLabelMap[ui.recordType] ?? t(model, 'fCost');
   const submitLabelMap: Record<string, string> = {
@@ -1051,7 +1059,9 @@ function syncRecord(forcePrice: boolean): void {
     exchange: t(model, 'confirmExchange'),
     damage: t(model, 'confirmDamage'),
     'supplier-return': t(model, 'confirmSupplierReturn'),
-    internal: t(model, 'confirmInternal')
+    internal: t(model, 'confirmInternal'),
+    'transit-in': t(model, 'confirmTransitIn'),
+    'transit-arrive': t(model, 'confirmTransitArrive')
   };
   el('#recSubmit').textContent = submitLabelMap[ui.recordType] ?? t(model, 'confirmCheck');
 
@@ -1065,7 +1075,13 @@ function syncRecord(forcePrice: boolean): void {
   const quantity = recordQuantity(product);
   const priceFen = yuanToFen(input('#recPrice').value) ?? 0;
   const sum = el('#recSum');
-  if (ui.recordType === 'in') {
+  if (ui.recordType === 'transit-in') {
+    sum.innerHTML = `<span>${t(model, 'whTransit')}</span><b>${qtyText(model, stock.inTransit, product)} → ${qtyText(model, stock.inTransit + quantity, product)}</b>`;
+  } else if (ui.recordType === 'transit-arrive') {
+    const to = select('#recTo').value as SellableWarehouse;
+    const targetNow = stock.byWarehouse[to];
+    sum.innerHTML = `<span>${t(model, 'whTransit')} ${qtyText(model, stock.inTransit, product)} → ${qtyText(model, Math.max(0, stock.inTransit - quantity), product)} · ${warehouseNameOf(model, to)} ${qtyText(model, targetNow, product)} → ${qtyText(model, targetNow + quantity, product)}</span>`;
+  } else if (ui.recordType === 'in') {
     sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)} → ${qtyText(model, stock.totalBottles + quantity, product)}</b>`;
   } else if (ui.recordType === 'out') {
     const profit = (priceFen - stock.averageCostFen) * quantity;
@@ -1222,7 +1238,7 @@ function submitRecord(): void {
   const quantity = draftQuantity(draft, product);
 
   // 销售角色不能直接做出入库/调拨/报损，避免绕过销售单与审批
-  const salesBlocked: RecType[] = ['in', 'out', 'move', 'return', 'exchange', 'damage', 'supplier-return', 'internal'];
+  const salesBlocked: RecType[] = ['in', 'out', 'move', 'return', 'exchange', 'damage', 'supplier-return', 'internal', 'transit-in', 'transit-arrive'];
   if (currentRole === 'sales' && salesBlocked.includes(draft.type)) {
     showToast(model.lang === 'zh'
       ? '销售角色不能直接用记一笔改动库存，出货请走销售单，入库/调拨请找仓管'
@@ -1238,7 +1254,7 @@ function submitRecord(): void {
     showToast(t(model, 'errorInvalidWarehouse'));
     return;
   }
-  if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal'].includes(draft.type) && yuanToFen(draft.price) === null) {
+  if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal', 'transit-in'].includes(draft.type) && yuanToFen(draft.price) === null) {
     showToast(t(model, 'errorInvalidPrice'));
     return;
   }
@@ -1283,7 +1299,7 @@ function doSubmitRecord(operatorRole: Role = currentRole, draft = captureRecordD
   }
 
   let priceFen = 0;
-  if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal'].includes(type)) {
+  if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal', 'transit-in'].includes(type)) {
     const parsed = yuanToFen(draft.price);
     if (parsed === null) {
       showToast(t(model, 'errorInvalidPrice'));
@@ -1316,6 +1332,10 @@ function doSubmitRecord(operatorRole: Role = currentRole, draft = captureRecordD
     result = issueStock(inventory, product, { ...base, unitPriceFen: 0 }, ctx);
   } else if (type === 'supplier-return') {
     result = issueStock(inventory, product, { ...base, unitPriceFen: priceFen }, ctx);
+  } else if (type === 'transit-in') {
+    result = receiveStock(inventory, product, { warehouse: 'transit', cases, bottles, unitCostFen: priceFen, ...(note ? { note } : {}) }, ctx);
+  } else if (type === 'transit-arrive') {
+    result = arriveFromTransit(inventory, product, { to, cases, bottles, ...(note ? { note } : {}) }, ctx);
   } else {
     result = issueStock(inventory, product, { ...base, unitPriceFen: 0 }, ctx);
   }
@@ -1328,24 +1348,34 @@ function doSubmitRecord(operatorRole: Role = currentRole, draft = captureRecordD
 
   const actionNames: Record<string, string> = {
     in: '入库', out: '出库', move: '调拨', check: '盘点', return: '销售退货',
-    damage: '破损', 'supplier-return': '供应商退货', internal: '内部领用'
+    damage: '破损', 'supplier-return': '供应商退货', internal: '内部领用',
+    'transit-in': '在途入库', 'transit-arrive': '在途到货'
   };
-  const beforeTotal = stockOf(model, product.id).totalBottles;
+  const beforeStock = stockOf(model, product.id);
+  const beforeTotal = beforeStock.totalBottles;
 
   const entries = result.value;
   closeAll();
   store.commit(entries);
   const fresh = vm();
-  const afterTotal = stockOf(fresh, product.id).totalBottles;
+  const freshStock = stockOf(fresh, product.id);
+  const afterTotal = freshStock.totalBottles;
+  const logistics = type === 'transit-in' || type === 'transit-arrive';
   addLog(
     actionNames[type] ?? type,
     nameOf(product, model.lang),
-    `${beforeTotal}瓶`,
-    `${afterTotal}瓶（${type === 'move' ? `-${quantity}` : `${afterTotal - beforeTotal >= 0 ? '+' : ''}${afterTotal - beforeTotal}`}）`,
+    logistics ? `${beforeStock.inTransit}瓶在途` : `${beforeTotal}瓶`,
+    logistics
+      ? `${freshStock.inTransit}瓶在途${type === 'transit-arrive' ? ` · ${warehouseNameOf(fresh, to)} ${freshStock.byWarehouse[to]}瓶` : ''}`
+      : `${afterTotal}瓶（${type === 'move' ? `-${quantity}` : `${afterTotal - beforeTotal >= 0 ? '+' : ''}${afterTotal - beforeTotal}`}）`,
     operatorRole
   );
   let message = '';
-  if (type === 'in') {
+  if (type === 'transit-in') {
+    message = `${t(fresh, 'whTransit')} +${qtyText(fresh, quantity, product)} · ${t(fresh, 'whTransit')} ${qtyText(fresh, freshStock.inTransit, product)}`;
+  } else if (type === 'transit-arrive') {
+    message = `${t(fresh, 'whTransit')} → ${warehouseNameOf(fresh, to)} ${qtyText(fresh, quantity, product)} · ${t(fresh, 'whTransit')} ${qtyText(fresh, freshStock.inTransit, product)}`;
+  } else if (type === 'in') {
     message = `${t(fresh, 'flowIn')} ${qtyText(fresh, quantity, product)} · ${t(fresh, 'stockAfter')} ${qtyText(fresh, stockOf(fresh, product.id).totalBottles, product)}`;
   } else if (type === 'out') {
     const profit = entries[0]?.grossProfitFen ?? 0;
@@ -2190,6 +2220,31 @@ function bind(): void {
       return;
     }
     closeAll();
+  });
+
+  // 回车提交：移动端键盘「前往/Go」与桌面回车都能提交当前浮层的主操作
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.isComposing) return;
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.tagName === 'TEXTAREA' || target.closest('[contenteditable="true"]')) return;
+    // 表单内交给浏览器原生提交，避免同一次回车提交两遍
+    if (target.closest('form')) return;
+    const recordSheet = document.querySelector<HTMLElement>('#recordSheet.on');
+    if (recordSheet && recordSheet.contains(target)) {
+      event.preventDefault();
+      el<HTMLButtonElement>('#recSubmit').click();
+      return;
+    }
+    const alertModal = el('#alertModal');
+    if (alertModal.classList.contains('on')) {
+      const primary = alertModal.querySelector<HTMLButtonElement>('.m-act .primary');
+      if (primary) {
+        event.preventDefault();
+        primary.click();
+      }
+    }
   });
 
   el('#deskTools').addEventListener('click', event => {
@@ -3734,6 +3789,10 @@ function syncSalesOrderPrice(): void {
   const stock = stockOf(model, product.id);
   const priceFen = product.referencePriceFen || stock.averageCostFen;
   input('#soPriceInput').value = (priceFen / 100).toFixed(2);
+  const pending = pendingBottlesOf(model.salesOrders, model.products, product.id);
+  el('#soStockHint').textContent = model.lang === 'zh'
+    ? `账面 ${stock.totalBottles} 瓶 · 待交付 ${pending} 瓶 · 可售 ${stock.totalBottles - pending} 瓶`
+    : `On hand ${stock.totalBottles} · To deliver ${pending} · Sellable ${stock.totalBottles - pending}`;
 }
 
 function openSalesOrderForm(): void {

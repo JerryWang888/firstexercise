@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
   adjustStock,
+  arriveFromTransit,
   issueStock,
   receiveStock,
   resolveReverseMode,
@@ -398,5 +399,76 @@ describe('流水重放 INV-U-016 ~ 018', () => {
     expect(stock.totalBottles).toBe(21);
     expect(stock.remainingCostFen).toBe(4_515_000);
     expect(stock.averageCostFen).toBe(215_000);
+  });
+});
+
+describe('在途仓 INV-U-019 ~ 023', () => {
+  function withTransit(unitCostFen: number): LedgerEntry[] {
+    const entries = seeded();
+    const received = receiveStock(
+      inv(entries),
+      product,
+      { warehouse: 'transit', cases: 1, bottles: 0, unitCostFen },
+      ctx
+    );
+    if (!received.ok) throw new Error(received.error.code);
+    return [...entries, ...received.value];
+  }
+
+  it('在途入库只增加在途数量与在途成本，不动可售库存与均价', () => {
+    const stock = inv(withTransit(200_000)).spirits[product.id]!;
+    expect(stock.inTransit).toBe(6);
+    expect(stock.inTransitCostFen).toBe(1_200_000);
+    expect(stock.totalBottles).toBe(28);
+    expect(stock.remainingCostFen).toBe(6_020_000);
+    expect(stock.averageCostFen).toBe(215_000);
+  });
+
+  it('在途到货：在途清零、目标仓增加，成本按在途均价结转', () => {
+    const entries = withTransit(200_000);
+    const arrived = arriveFromTransit(inv(entries), product, { to: 'store', cases: 0, bottles: 6 }, ctx);
+    if (!arrived.ok) throw new Error(arrived.error.code);
+    const stock = inv([...entries, ...arrived.value]).spirits[product.id]!;
+    expect(stock.inTransit).toBe(0);
+    expect(stock.inTransitCostFen).toBe(0);
+    expect(stock.totalBottles).toBe(34);
+    expect(stock.byWarehouse.store).toBe(34);
+    expect(stock.remainingCostFen).toBe(7_220_000);
+    expect(stock.averageCostFen).toBe(212_353);
+  });
+
+  it('在途数量不足时拒绝到货，不产生任何流水', () => {
+    const entries = withTransit(200_000);
+    const arrived = arriveFromTransit(inv(entries), product, { to: 'warehouse', cases: 2, bottles: 0 }, ctx);
+    expect(arrived.ok).toBe(false);
+    if (arrived.ok) return;
+    expect(arrived.error.code).toBe('INSUFFICIENT_STOCK');
+  });
+
+  it('在途没有录入成本时按可售均价结转，不凭空变成 0 成本', () => {
+    const entries = withTransit(0);
+    const arrived = arriveFromTransit(inv(entries), product, { to: 'store', cases: 0, bottles: 6 }, ctx);
+    if (!arrived.ok) throw new Error(arrived.error.code);
+    const stock = inv([...entries, ...arrived.value]).spirits[product.id]!;
+    expect(stock.remainingCostFen).toBe(6_020_000 + 6 * 215_000);
+  });
+
+  it('撤销到货会同时反向在途与目标仓两条腿', () => {
+    const entries = withTransit(200_000);
+    const arrived = arriveFromTransit(inv(entries), product, { to: 'store', cases: 0, bottles: 6 }, ctx);
+    if (!arrived.ok) throw new Error(arrived.error.code);
+    const all = [...entries, ...arrived.value];
+    const reversed = reverseEntry(
+      inv(all),
+      all,
+      arrived.value[0]!.id,
+      resolveReverseMode(ctx.now, ctx.now),
+      ctx
+    );
+    if (!reversed.ok) throw new Error(reversed.error.code);
+    const stock = inv([...all, ...reversed.value]).spirits[product.id]!;
+    expect(stock.inTransit).toBe(6);
+    expect(stock.inTransitCostFen).toBe(1_200_000);
+    expect(stock.totalBottles).toBe(28);
   });
 });
