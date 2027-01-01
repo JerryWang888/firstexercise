@@ -3,6 +3,26 @@ type Role = 'boss' | 'sales' | 'warehouse' | 'finance';
 var currentRole: Role = (localStorage.getItem('chuncang-role') as Role) || 'boss';
 
 import { Store, STORAGE_KEY, browserStorage } from './application/store';
+import {
+  CloudError,
+  clearConfig,
+  clearSession,
+  ensureSession,
+  httpFetch,
+  loadConfig,
+  loadSession,
+  loadSyncedVersion,
+  pullState,
+  pushState,
+  saveConfig,
+  saveSession,
+  saveSyncedVersion,
+  signIn,
+  validateConfig,
+  writeAudit,
+  type CloudConfig,
+  type CloudSession
+} from './application/cloud';
 import { marketSeries } from './data/market';
 import { adjustStock, issueStock, receiveStock, shipSalesOrder, transferStock } from './domain/inventory-commands';
 import { projectReport, startOfDay, startOfMonth, startOfYear, endOfDay, endOfMonth, endOfYear } from './domain/report-projector';
@@ -2609,6 +2629,7 @@ function bind(): void {
     if (status) status.textContent = model.lang === 'zh' ? '未选择文件' : 'No file selected';
     (el('#backupCorruptSection')).hidden = !corruptBackupKey;
     renderBackupBatches();
+    refreshCloudPanel();
   }
 
   function closeBackupDialog(): void {
@@ -2701,6 +2722,227 @@ function bind(): void {
     renderBackupBatches();
   });
 
+  // ===== 云端同步（Supabase）=====
+  const cloudStorage = browserStorage();
+  let cloudConfig: CloudConfig | null = loadConfig(cloudStorage);
+  let cloudSession: CloudSession | null = loadSession(cloudStorage);
+  let cloudBusy = false;
+
+  function setCloudDisabled(selector: string, disabled: boolean): void {
+    const node = document.querySelector<HTMLButtonElement>(selector);
+    if (node) node.disabled = disabled;
+  }
+
+  function cloudErrorText(error: unknown): string {
+    const zh = vm().lang === 'zh';
+    const code = error instanceof CloudError ? error.code : '';
+    const table: Record<string, [string, string]> = {
+      INVALID_URL: ['项目地址无效，需要 https://xxxx.supabase.co 形式', 'Invalid project URL'],
+      INVALID_KEY: ['anon key 无效，请在 Supabase 项目设置里复制 anon public key', 'Invalid anon key'],
+      SERVICE_ROLE_KEY: ['不能填 service_role key，前端只能用 anon public key', 'Never use the service_role key in the browser'],
+      NETWORK: ['网络请求失败，请检查网络或项目地址', 'Network request failed'],
+      AUTH_FAILED: ['登录失败：邮箱或密码不正确', 'Sign-in failed: wrong email or password'],
+      SESSION_EXPIRED: ['登录已过期，请重新登录', 'Session expired, sign in again'],
+      NO_PROFILE: ['该账号还没有员工档案，请先在 Supabase 后台为它建立 profiles 记录', 'This account has no profiles row in Supabase'],
+      VERSION_CONFLICT: ['云端数据已被更新，请先“从云端拉取”再上传', 'Cloud data changed — pull before uploading'],
+      REMOTE_ERROR: ['云端拒绝了请求，请确认已执行 schema.sql 并开启对应权限', 'Cloud rejected the request — check schema.sql and RLS'],
+      MALFORMED_RESPONSE: ['云端返回格式异常，请确认项目地址是 Supabase 项目', 'Unexpected response from cloud']
+    };
+    const entry = table[code];
+    return entry ? (zh ? entry[0] : entry[1]) : (zh ? '操作失败，请稍后重试' : 'Operation failed');
+  }
+
+  function refreshCloudPanel(): void {
+    const model = vm();
+    const zh = model.lang === 'zh';
+    const urlInput = document.querySelector<HTMLInputElement>('#cloudUrl');
+    const keyInput = document.querySelector<HTMLInputElement>('#cloudKey');
+    if (urlInput && !urlInput.value && cloudConfig) urlInput.value = cloudConfig.url;
+    if (keyInput && !keyInput.value && cloudConfig) keyInput.value = cloudConfig.anonKey;
+    const configNode = document.querySelector<HTMLElement>('#cloudConfigStatus');
+    if (configNode) {
+      configNode.textContent = cloudConfig
+        ? (zh ? `已配置：${cloudConfig.url}` : `Configured: ${cloudConfig.url}`)
+        : (zh ? '未配置：填写项目地址和 anon key 后点“保存配置”，否则无法同步' : 'Not configured: enter URL and anon key, then save');
+    }
+    const authNode = document.querySelector<HTMLElement>('#cloudAuthStatus');
+    if (authNode) {
+      authNode.textContent = cloudSession
+        ? (zh
+            ? `已登录：${cloudSession.profile.displayName || cloudSession.email} · ${roleText(model, cloudSession.profile.role)} · 门店 ${cloudSession.profile.storeId}`
+            : `Signed in: ${cloudSession.profile.displayName || cloudSession.email} · ${roleText(model, cloudSession.profile.role)} · store ${cloudSession.profile.storeId}`)
+        : (zh ? '未登录：本机数据仍只保存在这台设备的浏览器里' : 'Not signed in: data stays in this browser only');
+    }
+    const syncNode = document.querySelector<HTMLElement>('#cloudSyncStatus');
+    if (syncNode) {
+      const version = loadSyncedVersion(cloudStorage);
+      syncNode.textContent = version === null
+        ? (zh ? '尚未同步过' : 'Not synced yet')
+        : (zh ? `本机记住的云端版本：v${version}` : `Known cloud version: v${version}`);
+    }
+    setCloudDisabled('#cloudSaveBtn', cloudBusy);
+    setCloudDisabled('#cloudClearBtn', cloudBusy);
+    setCloudDisabled('#cloudLoginBtn', cloudBusy || !cloudConfig);
+    setCloudDisabled('#cloudLogoutBtn', cloudBusy || !cloudSession);
+    setCloudDisabled('#cloudPushBtn', cloudBusy || !cloudConfig || !cloudSession);
+    setCloudDisabled('#cloudPullBtn', cloudBusy || !cloudConfig || !cloudSession);
+  }
+
+  el('#cloudSaveBtn').addEventListener('click', () => {
+    const zh = vm().lang === 'zh';
+    const url = document.querySelector<HTMLInputElement>('#cloudUrl')?.value ?? '';
+    const key = document.querySelector<HTMLInputElement>('#cloudKey')?.value ?? '';
+    const checked = validateConfig(url, key);
+    if (!checked.ok) {
+      showToast(cloudErrorText(new CloudError(checked.problem)));
+      return;
+    }
+    const changed = !cloudConfig || cloudConfig.url !== checked.config.url;
+    cloudConfig = checked.config;
+    saveConfig(cloudStorage, checked.config);
+    if (changed) {
+      cloudSession = null;
+      clearSession(cloudStorage);
+    }
+    refreshCloudPanel();
+    showToast(zh ? '云端配置已保存' : 'Cloud config saved');
+  });
+
+  el('#cloudClearBtn').addEventListener('click', () => {
+    const zh = vm().lang === 'zh';
+    if (!confirm(zh ? '清除本机保存的云端配置和登录状态？不会删除云端数据。' : 'Clear saved cloud config and session? Cloud data is untouched.')) return;
+    clearConfig(cloudStorage);
+    cloudConfig = null;
+    cloudSession = null;
+    const urlInput = document.querySelector<HTMLInputElement>('#cloudUrl');
+    const keyInput = document.querySelector<HTMLInputElement>('#cloudKey');
+    if (urlInput) urlInput.value = '';
+    if (keyInput) keyInput.value = '';
+    refreshCloudPanel();
+    showToast(zh ? '已清除云端配置' : 'Cloud config cleared');
+  });
+
+  el('#cloudLoginBtn').addEventListener('click', async () => {
+    const model = vm();
+    const zh = model.lang === 'zh';
+    if (!cloudConfig) {
+      showToast(zh ? '请先保存项目地址和 anon key' : 'Save the project URL and anon key first');
+      return;
+    }
+    const email = document.querySelector<HTMLInputElement>('#cloudEmail')?.value.trim() ?? '';
+    const password = document.querySelector<HTMLInputElement>('#cloudPassword')?.value ?? '';
+    if (!email || !password) {
+      showToast(zh ? '请输入登录邮箱和密码' : 'Enter email and password');
+      return;
+    }
+    cloudBusy = true;
+    refreshCloudPanel();
+    try {
+      const session = await signIn(httpFetch, cloudConfig, email, password);
+      cloudSession = session;
+      saveSession(cloudStorage, session);
+      currentRole = session.profile.role;
+      localStorage.setItem('chuncang-role', session.profile.role);
+      const roleSelect = document.querySelector<HTMLSelectElement>('#roleSelect');
+      if (roleSelect) roleSelect.value = session.profile.role;
+      const passwordInput = document.querySelector<HTMLInputElement>('#cloudPassword');
+      if (passwordInput) passwordInput.value = '';
+      addLog(zh ? '登录云端' : 'Cloud sign-in', email, undefined, session.profile.role);
+      renderAll();
+      showToast(zh
+        ? `已登录：${session.profile.displayName || email}（${roleText(model, session.profile.role)}）`
+        : `Signed in: ${session.profile.displayName || email} (${roleText(model, session.profile.role)})`);
+    } catch (error) {
+      showToast(cloudErrorText(error));
+    } finally {
+      cloudBusy = false;
+      refreshCloudPanel();
+    }
+  });
+
+  el('#cloudLogoutBtn').addEventListener('click', () => {
+    const zh = vm().lang === 'zh';
+    clearSession(cloudStorage);
+    cloudSession = null;
+    refreshCloudPanel();
+    showToast(zh ? '已退出云端登录' : 'Signed out');
+  });
+
+  el('#cloudPushBtn').addEventListener('click', async () => {
+    const zh = vm().lang === 'zh';
+    if (!cloudConfig || !cloudSession) {
+      showToast(zh ? '请先保存配置并登录' : 'Save config and sign in first');
+      return;
+    }
+    if (!confirm(zh
+      ? '用本机数据覆盖云端该门店的数据？其他设备还没上传的改动会丢失。'
+      : 'Overwrite the cloud copy with local data? Unsynced changes from other devices will be lost.')) return;
+    cloudBusy = true;
+    refreshCloudPanel();
+    try {
+      const session = await ensureSession(httpFetch, cloudConfig, cloudSession);
+      cloudSession = session;
+      saveSession(cloudStorage, session);
+      const base = loadSyncedVersion(cloudStorage) ?? 0;
+      const result = await pushState(httpFetch, cloudConfig, session, session.profile.storeId, store.snapshot, base);
+      saveSyncedVersion(cloudStorage, result.version);
+      await writeAudit(httpFetch, cloudConfig, session, session.profile.storeId, 'push', `v${result.version} · ${store.snapshot.products.length} products`);
+      addLog(zh ? '上传云端数据' : 'Cloud upload', `v${result.version}`, undefined,
+        zh ? `${store.snapshot.products.length} 款酒品 · ${store.snapshot.entries.length} 条流水` : `${store.snapshot.products.length} products`);
+      showToast(zh ? `已上传，云端版本 v${result.version}` : `Uploaded, cloud version v${result.version}`);
+    } catch (error) {
+      showToast(cloudErrorText(error));
+      if (error instanceof CloudError && error.code === 'SESSION_EXPIRED') {
+        cloudSession = null;
+        clearSession(cloudStorage);
+      }
+    } finally {
+      cloudBusy = false;
+      refreshCloudPanel();
+    }
+  });
+
+  el('#cloudPullBtn').addEventListener('click', async () => {
+    const zh = vm().lang === 'zh';
+    if (!cloudConfig || !cloudSession) {
+      showToast(zh ? '请先保存配置并登录' : 'Save config and sign in first');
+      return;
+    }
+    if (!confirm(zh
+      ? '拉取云端数据会覆盖本机当前全部业务数据，建议先导出本机备份。继续？'
+      : 'Pulling overwrites all local business data. Export a local backup first. Continue?')) return;
+    cloudBusy = true;
+    refreshCloudPanel();
+    try {
+      const session = await ensureSession(httpFetch, cloudConfig, cloudSession);
+      cloudSession = session;
+      saveSession(cloudStorage, session);
+      const remote = await pullState(httpFetch, cloudConfig, session, session.profile.storeId);
+      if (!remote) {
+        showToast(zh ? '云端还没有数据，请先用“上传本机数据”' : 'Cloud is empty — upload local data first');
+        return;
+      }
+      store.restoreBackup(remote.state);
+      cachedSeries = null;
+      ui.compare = [];
+      ui.selected = null;
+      saveSyncedVersion(cloudStorage, remote.version);
+      addLog(zh ? '从云端拉取数据' : 'Cloud pull', `v${remote.version}`, undefined,
+        zh ? '已覆盖本机业务数据' : 'local data replaced');
+      renderAll();
+      renderBackupBatches();
+      showToast(zh ? `已从云端拉取，版本 v${remote.version}` : `Pulled cloud version v${remote.version}`);
+    } catch (error) {
+      showToast(cloudErrorText(error));
+      if (error instanceof CloudError && error.code === 'SESSION_EXPIRED') {
+        cloudSession = null;
+        clearSession(cloudStorage);
+      }
+    } finally {
+      cloudBusy = false;
+      refreshCloudPanel();
+    }
+  });
 
   // ===== 扫码功能 =====
   let scanMode: 'in' | 'out' | 'transfer' | 'stocktake' = 'in';

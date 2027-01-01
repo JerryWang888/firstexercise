@@ -365,6 +365,38 @@ test('数据备份可导出 JSON，非法备份不改动数据', async ({ page }
   expect(after.entries.length).toBe(before.entries.length);
 });
 
+test('云端同步未配置时按钮禁用，占位 key 不会被当成已连接', async ({ page }) => {
+  await open(page);
+  await page.locator('#entryBackup').click();
+  await expect(page.locator('#backupMask')).toBeVisible();
+  await expect(page.locator('#cloudConfigStatus')).toContainText('未配置');
+  await expect(page.locator('#cloudLoginBtn')).toBeDisabled();
+  await expect(page.locator('#cloudPushBtn')).toBeDisabled();
+  await expect(page.locator('#cloudPullBtn')).toBeDisabled();
+
+  await page.locator('#cloudUrl').fill('https://xxxxx.supabase.co');
+  await page.locator('#cloudKey').fill('eyJhbGci...');
+  await page.locator('#cloudSaveBtn').click();
+  await expect(page.locator('#toast')).toContainText('anon key 无效');
+  await expect(page.locator('#cloudConfigStatus')).toContainText('未配置');
+  await expect(page.locator('#cloudLoginBtn')).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('chuncang-cloud'))).toBeNull();
+
+  const anonKey = await page.evaluate(() => {
+    const b64 = (value: unknown) =>
+      btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role: 'anon', ref: 'demo', exp: 4102444800 })}.sig`;
+  });
+  await page.locator('#cloudUrl').fill('https://demo1234.supabase.co');
+  await page.locator('#cloudKey').fill(anonKey);
+  await page.locator('#cloudSaveBtn').click();
+  await expect(page.locator('#cloudConfigStatus')).toContainText('已配置：https://demo1234.supabase.co');
+  await expect(page.locator('#cloudLoginBtn')).toBeEnabled();
+  // 只有配置、没有登录时仍然不能上传或拉取
+  await expect(page.locator('#cloudPushBtn')).toBeDisabled();
+  await expect(page.locator('#cloudPullBtn')).toBeDisabled();
+});
+
 test('有订单的客户删除改为停用并保留历史，可恢复启用', async ({ page }) => {
   await open(page);
   const state = await snapshot(page);

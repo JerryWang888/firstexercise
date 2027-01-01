@@ -697,6 +697,33 @@
         <button class="btn-ghost sm" id="backupClose" data-i18n="close">关闭</button>
       </div>
       <div class="modal-body">
+        <div class="backup-section" id="cloudSection">
+          <div style="font-weight:500;margin-bottom:4px" data-i18n="cloudTitle">云端同步（Supabase）</div>
+          <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="cloudHint">填写你自己的 Supabase 项目地址与 anon key。未配置时无法同步，本机数据不会上传。</div>
+          <div style="display:grid;gap:6px">
+            <input id="cloudUrl" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="cloudUrlPh" placeholder="项目地址" style="font-size:12px">
+            <input id="cloudKey" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="cloudKeyPh" placeholder="anon public key" style="font-size:12px">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn-primary sm" id="cloudSaveBtn" data-i18n="cloudSave">保存配置</button>
+            <button class="btn-ghost sm" id="cloudClearBtn" data-i18n="cloudClear">清除配置</button>
+          </div>
+          <div class="dim" id="cloudConfigStatus" style="font-size:11px;margin-top:6px"></div>
+          <div style="display:grid;gap:6px;margin-top:10px">
+            <input id="cloudEmail" type="email" autocomplete="username" data-i18n-ph="cloudEmailPh" placeholder="登录邮箱" style="font-size:12px">
+            <input id="cloudPassword" type="password" autocomplete="current-password" data-i18n-ph="cloudPasswordPh" placeholder="登录密码" style="font-size:12px">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn-primary sm" id="cloudLoginBtn" data-i18n="cloudLogin">登录</button>
+            <button class="btn-ghost sm" id="cloudLogoutBtn" data-i18n="cloudLogout">退出登录</button>
+          </div>
+          <div class="dim" id="cloudAuthStatus" style="font-size:11px;margin-top:6px"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="btn-primary sm" id="cloudPushBtn" data-i18n="cloudPush">上传本机数据到云端</button>
+            <button class="btn-ghost sm" id="cloudPullBtn" data-i18n="cloudPull">从云端拉取</button>
+          </div>
+          <div class="dim" id="cloudSyncStatus" style="font-size:11px;margin-top:6px"></div>
+        </div>
         <div class="backup-section">
           <div style="font-weight:500;margin-bottom:4px" data-i18n="backupExportTitle">导出全量备份</div>
           <div class="dim" style="font-size:11px;margin-bottom:6px" data-i18n="backupExportHint">包含库存、流水、订单、客户、盘点、预警处理记录和操作日志，保存为 JSON 文件。</div>
