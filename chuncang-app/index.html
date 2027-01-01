@@ -432,11 +432,11 @@
     </div>
   </div>
 
-  <!-- 拍照识别弹窗 -->
+  <!-- 拍照后手动录入弹窗 -->
   <div class="modal-mask" id="photoMask" hidden>
     <div class="modal" style="width:480px">
       <div class="modal-head">
-        <div style="font-weight:600" data-i18n="photoTitle">进货单拍照识别</div>
+        <div style="font-weight:600" data-i18n="photoTitle">进货单拍照后手动录入</div>
         <button class="btn-ghost sm" id="photoClose" data-i18n="close">关闭</button>
       </div>
       <div class="modal-body">
@@ -444,7 +444,7 @@
           <div class="photo-placeholder">
             <svg viewBox="0 0 24 24" width="48" height="48" style="opacity:.3"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
             <div style="margin-top:8px;font-size:12px;color:var(--dim)" data-i18n="photoPlaceholder">拍摄进货单照片</div>
-            <div style="font-size:11px;color:var(--dim);margin-top:4px" data-i18n="photoHint">自动识别酒品、数量和单位，确认后生成入库单</div>
+            <div style="font-size:11px;color:var(--dim);margin-top:4px" data-i18n="photoHint">当前不自动识别，请对照照片手动填写</div>
           </div>
         </div>
         <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">

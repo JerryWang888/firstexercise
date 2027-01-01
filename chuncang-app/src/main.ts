@@ -1945,6 +1945,8 @@ function bind(): void {
     return rows.filter(items => items.some(item => item.trim() !== ''));
   }
 
+  const MAX_IMPORT_QUANTITY = 1_000_000;
+
   function parseIntCell(raw: string, label: string, errors: string[], model: ViewModel): number {
     const value = raw.trim();
     if (value === '') return 0;
@@ -1952,7 +1954,14 @@ function bind(): void {
       errors.push(`${label}${model.lang === 'zh' ? '必须是非负整数，当前为“' + value + '”' : ' must be a non-negative integer'}`);
       return 0;
     }
-    return Number(value);
+    const parsed = Number(value);
+    if (parsed > MAX_IMPORT_QUANTITY) {
+      errors.push(model.lang === 'zh'
+        ? `${label}数量异常（${value} 超过 ${MAX_IMPORT_QUANTITY}），请检查`
+        : `${label} is abnormally large (${value})`);
+      return parsed;
+    }
+    return parsed;
   }
 
   function parseImportCsv(text: string): void {
@@ -2325,7 +2334,7 @@ function bind(): void {
       const captureBtn = document.createElement('button');
       captureBtn.className = 'btn-primary';
       captureBtn.style.cssText = 'width:100%;margin-top:10px;';
-      captureBtn.textContent = vm().lang === 'zh' ? '拍照识别' : 'Capture';
+      captureBtn.textContent = vm().lang === 'zh' ? '拍照后手动录入' : 'Capture for manual entry';
       captureBtn.onclick = () => capturePhoto(video);
       container.appendChild(captureBtn);
     } catch (e) {
@@ -2395,19 +2404,24 @@ function bind(): void {
     form.dataset.photoManual = '';
     form.style.cssText = 'margin-top:10px;';
     form.innerHTML = `
-      <div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '请手动输入识别结果（拍照识别需后端OCR支持）' : 'Input recognition manually (OCR requires backend)'}</div>
+      <div style="font-size:12px;margin-bottom:8px;color:var(--dim)">${model.lang === 'zh' ? '当前不支持自动识别，请对照照片手动填写酒品、数量和单位' : 'No automatic recognition. Enter product, quantity and unit manually.'}</div>
       <input type="text" id="photoName" placeholder="${model.lang === 'zh' ? '酒品名称' : 'Product name'}" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
-      <input type="number" id="photoQty" placeholder="${model.lang === 'zh' ? '数量' : 'Quantity'}" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
-      <button class="btn-primary" id="photoAddBtn" style="width:100%">${model.lang === 'zh' ? '添加入库单' : 'Add to inbound'}</button>
+      <input type="number" id="photoQty" min="1" placeholder="${model.lang === 'zh' ? '数量' : 'Quantity'}" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
+      <select id="photoUnit" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg);">
+        <option value="bottle">${model.lang === 'zh' ? '瓶' : 'Bottles'}</option>
+        <option value="case">${model.lang === 'zh' ? '件' : 'Cases'}</option>
+      </select>
+      <button class="btn-primary" id="photoAddBtn" style="width:100%">${model.lang === 'zh' ? '确认并添加入库单' : 'Confirm and add to inbound'}</button>
     `;
     container.appendChild(form);
     document.getElementById('photoAddBtn')!.addEventListener('click', () => {
       const name = (document.getElementById('photoName') as HTMLInputElement).value.trim();
       const qty = parseInt((document.getElementById('photoQty') as HTMLInputElement).value, 10);
-      if (!name || !qty) {
-        showToast(model.lang === 'zh' ? '请输入名称和数量' : 'Enter name and quantity');
+      if (!name || !Number.isFinite(qty) || qty <= 0) {
+        showToast(model.lang === 'zh' ? '请输入名称和正数数量' : 'Enter a name and a positive quantity');
         return;
       }
+      const unit = (document.getElementById('photoUnit') as HTMLSelectElement).value;
       // 匹配商品
       const product = model.products.find(p => p.nameZh.includes(name) || nameOf(p, model.lang).includes(name));
       if (product) {
@@ -2415,8 +2429,8 @@ function bind(): void {
         // 打开记一笔弹窗
         el('#photoMask').hidden = true;
         openRecord('in', product.id);
-        input('#recCase').value = '0';
-        input('#recBottle').value = String(qty);
+        input('#recCase').value = unit === 'case' ? String(qty) : '0';
+        input('#recBottle').value = unit === 'case' ? '0' : String(qty);
         syncRecord(false);
       } else {
         showToast(model.lang === 'zh' ? '未找到匹配商品' : 'No match found');

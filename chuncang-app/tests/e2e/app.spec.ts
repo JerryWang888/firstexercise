@@ -250,6 +250,8 @@ test('延迟摄像头拒绝不会清空已确认的照片入库信息', async ({
   await page.locator('#photoBtn').click();
   await page.locator('#photoInput').setInputFiles('../assets/product-375.jpg');
   await expect(page.locator('#photoResult img')).toBeVisible();
+  await expect(page.locator('#photoResult')).toContainText('当前不支持自动识别');
+  await expect(page.locator('#photoUnit')).toHaveCount(1);
   await page.locator('#photoName').fill(product.nameZh);
   await page.locator('#photoQty').fill('2');
   await page.evaluate(() => (window as any).denyCamera());
@@ -292,6 +294,40 @@ test('CSV 导入同时创建商品和各仓库存流水', async ({ page }) => {
     ['transit', 6],
     ['consignment', 12]
   ]);
+});
+
+test('CSV 导入拦截空名称、非法数量、异常库存与重复酒品', async ({ page }) => {
+  await open(page);
+  const name = `校验导入酒${Date.now()}`;
+  const header = '酒品名称,品牌,品类(白酒/红酒/洋酒/啤酒),规格,每件瓶数,安全库存(瓶),参考售价(元),门店库存(瓶),仓库库存(瓶),在途库存(瓶),寄售库存(瓶)';
+  const csv = [
+    header,
+    ',测试品牌,白酒,500ml,6,12,100,1,1,0,0',
+    `${name}甲,测试品牌,白酒,500ml,-3,12,100,1,1,0,0`,
+    `${name}乙,测试品牌,白酒,500ml,6,12,100,-5,1,0,0`,
+    `${name}丙,测试品牌,白酒,500ml,6,12,100,1,2000000,0,0`,
+    `${name}丁,测试品牌,白酒,500ml,6,12,100,1,1,0,0`,
+    `${name}丁,测试品牌,白酒,500ml,6,12,100,2,2,0,0`
+  ].join('\n');
+
+  await page.locator('#entryImport').click();
+  await page.locator('#importFileInput').evaluate((input, content) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([content], 'invalid.csv', { type: 'text/csv' }));
+    (input as HTMLInputElement).files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, csv);
+
+  const preview = page.locator('#importPreviewBody');
+  await expect(preview).toContainText('名称为空');
+  await expect(preview).toContainText('每件瓶数必须是大于 0 的整数');
+  await expect(preview).toContainText('必须是非负整数');
+  await expect(preview).toContainText('数量异常');
+  await expect(preview).toContainText('文件内重复酒品');
+  await expect(page.locator('#importConfirmBtn')).toBeDisabled();
+
+  const state = await snapshot(page);
+  expect(state.products.some((product: any) => product.nameZh.startsWith(name))).toBe(false);
 });
 
 test('非老板提交盘点申请，老板在审批中心批准后写入库存', async ({ page }) => {
