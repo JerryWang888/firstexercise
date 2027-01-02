@@ -592,6 +592,16 @@ body:has(.p1pop.on) .toast{bottom:calc(184px + env(safe-area-inset-bottom))}
 .modal input[type=number], .modal input[type=text], .modal input[type=date], .modal select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg-field2);color:var(--fg);font-size:14px;box-sizing:border-box}
 /* macOS/Chrome 原生下拉菜单用系统白底渲染，必须给 option 明确的前景与背景色，否则浅色文字会“看不见” */
 .modal select option{background:#fff;color:#1b1b1b}
+/* 下拉旁的操作按钮（如搜索选品），保证原生下拉之外总有一条可用路径 */
+.field-action{display:flex;align-items:center;gap:8px}
+.field-action select{flex:1;min-width:0}
+.field-action .btn-ghost{white-space:nowrap;flex:0 0 auto}
+.picker-search{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-field2);color:var(--fg);font-size:14px;box-sizing:border-box}
+.picker-list{margin-top:8px;max-height:min(52vh,420px);overflow:auto;-webkit-overflow-scrolling:touch}
+.picker-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 8px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;line-height:1.35}
+.picker-row:active{background:var(--bg3)}
+.picker-row .sub{font-size:11px;color:var(--muted);white-space:nowrap}
+.picker-empty{padding:16px 8px;text-align:center;color:var(--muted);font-size:12px;line-height:1.5}
 #refreshBtn{display:inline-flex;align-items:center;gap:5px;width:auto;font-size:11px;white-space:nowrap}
 .alert-records{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
 .alert-records h3{font-size:14px;margin:12px 0 8px}

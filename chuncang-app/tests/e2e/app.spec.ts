@@ -1301,3 +1301,46 @@ test('记一笔入库里能新建商品并自动选用', async ({ page }) => {
   expect(added[0].bottlesDelta).toBe(created.bottlesPerCase);
   expect(after.products).toHaveLength(before.products.length + 1);
 });
+
+test('搜索选品弹窗与仓库 chip 都能完成选择', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+
+  await page.locator('.tab[data-view="sales"]').click();
+  await page.locator('#newSoBtn').click();
+
+  // 不依赖原生下拉：搜索 → 点选商品
+  await page.locator('#soSpiritPickBtn').click();
+  await expect(page.locator('#pickerMask')).toBeVisible();
+  const keyword = String(state.products[7].nameZh).slice(0, 3);
+  await page.locator('#pickerSearch').fill(keyword);
+  const firstRow = page.locator('#pickerList .picker-row').first();
+  const pickId = await firstRow.getAttribute('data-pick');
+  expect(pickId).toBeTruthy();
+  await firstRow.click();
+  await expect(page.locator('#pickerMask')).toBeHidden();
+  await expect(page.locator('#soSpiritInput')).toHaveValue(pickId!);
+  await expect(page.locator('#soStockHint')).toContainText('账面');
+
+  // 门店/仓库/寄售 用 chip 一点即选
+  await page.locator('#soWarehouseChips [data-so-wh="warehouse"]').click();
+  await expect(page.locator('#soWarehouseInput')).toHaveValue('warehouse');
+  await expect(page.locator('#soWarehouseChips [data-so-wh="warehouse"]')).toHaveClass(/on/);
+  await page.locator('#salesOrderCancel').click();
+
+  // 记一笔里同样能搜索选品，首行就是「新建商品」
+  await page.locator('#fabRecord').click();
+  await page.locator('#recSpiritPickBtn').click();
+  await expect(page.locator('#pickerList .picker-row').first()).toContainText('新建商品');
+  await page.locator('#pickerList .picker-row').first().click();
+  await expect(page.locator('#productMask')).toBeVisible();
+  await page.locator('#productClose').click();
+
+  // 再打开选择器点一个真实商品，选中值写回
+  await page.locator('#recSpiritPickBtn').click();
+  await page.locator('#pickerSearch').fill(keyword);
+  const recordRow = page.locator('#pickerList .picker-row').first();
+  const recordPick = await recordRow.getAttribute('data-pick');
+  await recordRow.click();
+  await expect(page.locator('#recSpirit')).toHaveValue(recordPick!);
+});

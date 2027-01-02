@@ -523,8 +523,22 @@
       <form id="salesOrderForm">
         <div class="modal-body">
           <label class="field-b"><span>客户 *</span><select id="soCustomerInput" required></select></label>
-          <label class="field-b"><span>酒品 *</span><select id="soSpiritInput" required></select></label>
-          <label class="field-b"><span>发货仓库 *</span><select id="soWarehouseInput" required></select></label>
+          <label class="field-b">
+            <span>酒品 *</span>
+            <div class="field-action">
+              <select id="soSpiritInput" required></select>
+              <button class="btn-ghost sm" id="soSpiritPickBtn" type="button" data-i18n="pickProduct">搜索选品</button>
+            </div>
+          </label>
+          <label class="field-b">
+            <span>发货仓库 *</span>
+            <div class="chip-row" id="soWarehouseChips">
+              <button class="chip" type="button" data-so-wh="store" data-i18n="whStore">门店</button>
+              <button class="chip" type="button" data-so-wh="warehouse" data-i18n="whWarehouse">仓库</button>
+              <button class="chip" type="button" data-so-wh="consignment" data-i18n="whConsign">寄售</button>
+            </div>
+            <select id="soWarehouseInput" required></select>
+          </label>
           <div class="product-form-grid">
             <label class="field-b"><span>件数</span><input id="soCaseInput" type="number" min="0" step="1" value="0" required></label>
             <label class="field-b"><span>散瓶数</span><input id="soBottleInput" type="number" min="0" step="1" value="1" required></label>
@@ -728,6 +742,21 @@
     </div>
   </div>
 
+
+  <!-- 酒品选择器：搜索 + 点选，避免原生下拉在当前设备上点不开/选项看不见 -->
+  <div class="modal-mask" id="pickerMask" hidden>
+    <div class="modal" style="width:460px;max-width:94vw">
+      <div class="modal-head">
+        <div style="font-weight:600" id="pickerTitle">选择酒品</div>
+        <button class="btn-ghost sm" id="pickerClose" type="button" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <input id="pickerSearch" class="picker-search" type="text" autocomplete="off" placeholder="搜索酒品 / 品牌 / 规格">
+        <div class="picker-list" id="pickerList"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- 数据备份与恢复弹窗 -->
   <div class="modal-mask" id="backupMask" hidden>
     <div class="modal" style="width:600px;max-height:80vh;overflow-y:auto">
@@ -875,7 +904,10 @@
     <div class="fld">
       <div class="record-product-head">
         <label data-i18n="fSpirit">酒品</label>
-        <button type="button" class="btn-ghost sm" id="newProductBtn" data-i18n="newProduct" style="font-size:12px;color:var(--gold);border-color:var(--line2)">＋ 新建商品</button>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn-ghost sm" id="recSpiritPickBtn" data-i18n="pickProduct" style="font-size:12px">搜索选品</button>
+          <button type="button" class="btn-ghost sm" id="newProductBtn" data-i18n="newProduct" style="font-size:12px;color:var(--gold);border-color:var(--line2)">＋ 新建商品</button>
+        </div>
       </div>
       <select id="recSpirit"></select>
     </div>

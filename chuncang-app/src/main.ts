@@ -206,6 +206,9 @@ const ui = {
   exportZero: 'hide' as 'hide' | 'show'
 };
 
+/** 酒品选择器回调；null 表示选择器未打开 */
+let pickerState: { onPick: (id: string) => void; extraTop?: { id: string; label: string } } | null = null;
+
 let cachedSeries: Record<string, number[]> | null = null;
 function series(): Record<string, number[]> {
   cachedSeries ??= marketSeries(store.snapshot.products);
@@ -2139,6 +2142,28 @@ function bind(): void {
   });
   el<HTMLFormElement>('#salesOrderForm').addEventListener('submit', saveSalesOrder);
   select('#soSpiritInput').addEventListener('change', syncSalesOrderPrice);
+  select('#soWarehouseInput').addEventListener('change', syncWarehouseChips);
+  // 发货仓库的三个 chip 与下拉双向同步
+  el('#soWarehouseChips').addEventListener('click', event => {
+    const chip = (event.target as HTMLElement).closest<HTMLElement>('[data-so-wh]');
+    if (!chip) return;
+    select('#soWarehouseInput').value = chip.dataset.soWh ?? 'store';
+    syncWarehouseChips();
+    syncSalesOrderPrice();
+  });
+  // 搜索选品：不依赖原生下拉
+  el('#soSpiritPickBtn').addEventListener('click', openSalesProductPicker);
+  el('#recSpiritPickBtn').addEventListener('click', openRecordProductPicker);
+  el('#pickerClose').addEventListener('click', closePicker);
+  input('#pickerSearch').addEventListener('input', () => renderPickerList());
+  el('#pickerList').addEventListener('click', event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-pick]');
+    if (!row || !pickerState) return;
+    const id = row.dataset.pick ?? '';
+    const onPick = pickerState.onPick;
+    closePicker();
+    onPick(id);
+  });
 
   // 客户弹窗
   el('#customerClose').addEventListener('click', closeCustomerForm);
@@ -3830,7 +3855,16 @@ function fillSalesOrderForm(): void {
   input('#soCaseInput').value = '0';
   input('#soBottleInput').value = '1';
   input('#soNoteInput').value = '';
+  syncWarehouseChips();
   syncSalesOrderPrice();
+}
+
+/** 发货仓库的三个选项同时以 chip 呈现，点一下就能选，不依赖原生下拉 */
+function syncWarehouseChips(): void {
+  const value = select('#soWarehouseInput').value;
+  document.querySelectorAll<HTMLElement>('#soWarehouseChips .chip').forEach(chip => {
+    chip.classList.toggle('on', chip.dataset.soWh === value);
+  });
 }
 
 function syncSalesOrderPrice(): void {
@@ -4417,6 +4451,87 @@ function statusLabelOf(model: ViewModel, product: Product): string {
   return status === 'ok'
     ? (model.lang === 'zh' ? '正常' : 'OK')
     : t(model, status);
+}
+
+/* ===== 酒品选择器：搜索 + 点选，绕开原生下拉在各端渲染不一致的问题 ===== */
+const PICKER_LIMIT = 80;
+
+function pickerMatch(product: Product, query: string): boolean {
+  if (!query) return true;
+  return [product.nameZh, product.nameEn, product.brandZh, product.brandEn, product.spec ?? '', product.id]
+    .join(' ')
+    .toLowerCase()
+    .includes(query);
+}
+
+function renderPickerList(): void {
+  if (!pickerState) return;
+  const model = vm();
+  const query = input('#pickerSearch').value.trim().toLowerCase();
+  const rows: string[] = [];
+  if (pickerState.extraTop && (!query || pickerState.extraTop.label.toLowerCase().includes(query))) {
+    rows.push(`<div class="picker-row" data-pick="${pickerState.extraTop.id}" style="color:var(--gold)"><span>${esc(pickerState.extraTop.label)}</span></div>`);
+  }
+  const matched = model.products.filter(product => pickerMatch(product, query));
+  for (const product of matched.slice(0, PICKER_LIMIT)) {
+    const stock = stockOf(model, product.id);
+    const pending = pendingBottlesOf(model.salesOrders, model.products, product.id);
+    const spec = product.spec ? ` <span style="color:var(--muted)">${esc(product.spec)}</span>` : '';
+    const tail = pending > 0 ? ` · ${t(model, 'pendingShip')} ${pending}` : '';
+    rows.push(
+      `<div class="picker-row" data-pick="${product.id}"><span>${esc(nameOf(product, model.lang))}${spec}</span><span class="sub">${stock.totalBottles} ${t(model, 'bottleUnit')}${tail}</span></div>`
+    );
+  }
+  if (matched.length === 0) {
+    rows.push(`<div class="picker-empty">${model.lang === 'zh' ? '没有匹配的酒品，可换个关键词或点上方「新建商品」' : 'No match'}</div>`);
+  } else if (matched.length > PICKER_LIMIT) {
+    rows.push(`<div class="picker-empty">${model.lang === 'zh' ? `共 ${matched.length} 条，只显示前 ${PICKER_LIMIT} 条，继续输入可缩小范围` : `Showing first ${PICKER_LIMIT} of ${matched.length}`}</div>`);
+  }
+  el('#pickerList').innerHTML = rows.join('');
+}
+
+function openPicker(options: { title: string; onPick: (id: string) => void; extraTop?: { id: string; label: string } }): void {
+  pickerState = options;
+  el('#pickerTitle').textContent = options.title;
+  input('#pickerSearch').value = '';
+  renderPickerList();
+  el('#pickerMask').hidden = false;
+}
+
+function closePicker(): void {
+  pickerState = null;
+  el('#pickerMask').hidden = true;
+}
+
+function openRecordProductPicker(): void {
+  const model = vm();
+  openPicker({
+    title: model.lang === 'zh' ? '选择酒品' : 'Pick a product',
+    extraTop: { id: NEW_PRODUCT_VALUE, label: t(model, 'newProductOption') },
+    onPick: id => {
+      if (id === NEW_PRODUCT_VALUE) {
+        openProductForm();
+        return;
+      }
+      // 先按最新商品列表重建下拉，再写回选中值，保证新商品也能被选中
+      fillRecord(vm());
+      select('#recSpirit').value = id;
+      ui.priceContext = '';
+      syncRecord(true);
+    }
+  });
+}
+
+function openSalesProductPicker(): void {
+  const model = vm();
+  openPicker({
+    title: model.lang === 'zh' ? '选择酒品' : 'Pick a product',
+    onPick: id => {
+      const target = select('#soSpiritInput');
+      target.value = id;
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
 }
 
 /** 导出候选：范围（全部 / 当前筛选）× 余额为 0 的酒品是否保留 */
