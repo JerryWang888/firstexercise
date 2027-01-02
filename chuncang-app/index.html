@@ -522,12 +522,18 @@
       </div>
       <form id="salesOrderForm">
         <div class="modal-body">
-          <label class="field-b"><span>客户 *</span><select id="soCustomerInput" required></select></label>
+          <label class="field-b"><span>客户 *</span>
+            <div class="field-action">
+              <button class="pick-display" id="soCustomerDisplay" type="button"><span class="pick-text"></span><span class="pick-caret">▾</span></button>
+              <select id="soCustomerInput" class="visually-hidden-select"></select>
+            </div>
+          </label>
           <label class="field-b">
             <span>酒品 *</span>
             <div class="field-action">
-              <select id="soSpiritInput" required></select>
+              <button class="pick-display" id="soSpiritDisplay" type="button"><span class="pick-text"></span><span class="pick-caret">▾</span></button>
               <button class="btn-ghost sm" id="soSpiritPickBtn" type="button" data-i18n="pickProduct">搜索选品</button>
+              <select id="soSpiritInput" class="visually-hidden-select"></select>
             </div>
           </label>
           <label class="field-b">
@@ -537,7 +543,7 @@
               <button class="chip" type="button" data-so-wh="warehouse" data-i18n="whWarehouse">仓库</button>
               <button class="chip" type="button" data-so-wh="consignment" data-i18n="whConsign">寄售</button>
             </div>
-            <select id="soWarehouseInput" required></select>
+            <select id="soWarehouseInput" class="visually-hidden-select"></select>
           </label>
           <div class="product-form-grid">
             <label class="field-b"><span>件数</span><input id="soCaseInput" type="number" min="0" step="1" value="0" required></label>
@@ -926,7 +932,8 @@
           <button type="button" class="btn-ghost sm" id="newProductBtn" data-i18n="newProduct" style="font-size:12px;color:var(--gold);border-color:var(--line2)">＋ 新建商品</button>
         </div>
       </div>
-      <select id="recSpirit"></select>
+      <button type="button" class="pick-display" id="recSpiritDisplay"><span class="pick-text"></span><span class="pick-caret">▾</span></button>
+      <select id="recSpirit" class="visually-hidden-select"></select>
     </div>
     <div id="recWhWrap" class="qty-row">
       <div class="fld" id="recFromWrap">

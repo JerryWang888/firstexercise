@@ -1443,3 +1443,59 @@ test('缺货建议的调拨量不超过来源仓可用量', async ({ page }) => 
   expect(reason).not.toMatch(/建议调拨 \d+ 瓶/);
   expect(reason).toContain('采购补货单');
 });
+
+test('销售单点展示行即可搜索选客户与酒品，不依赖原生下拉', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+
+  await page.locator('.tab[data-view="sales"]').click();
+  await page.locator('#newSoBtn').click();
+  await expect(page.locator('#salesOrderMask')).toBeVisible();
+
+  // 客户：展示行 → 搜索 → 选中
+  await page.locator('#soCustomerDisplay').click();
+  await expect(page.locator('#pickerMask')).toBeVisible();
+  await expect(page.locator('#pickerTitle')).toContainText('客户');
+  const customer = state.customers.find((item: any) => !item.archived) ?? state.customers[0];
+  await page.locator('#pickerSearch').fill(customer.nameZh);
+  await page.locator('#pickerList .picker-row').first().click();
+  await expect(page.locator('#pickerMask')).toBeHidden();
+  await expect(page.locator('#soCustomerInput')).toHaveValue(customer.id);
+  await expect(page.locator('#soCustomerDisplay')).toContainText(customer.nameZh);
+
+  // 酒品：展示行 → 搜索 → 选中
+  await page.locator('#soSpiritDisplay').click();
+  await expect(page.locator('#pickerMask')).toBeVisible();
+  await page.locator('#pickerSearch').fill(String(state.products[9].nameZh).slice(0, 3));
+  const row = page.locator('#pickerList .picker-row').first();
+  const pickId = await row.getAttribute('data-pick');
+  await row.click();
+  await expect(page.locator('#soSpiritInput')).toHaveValue(pickId!);
+  await expect(page.locator('#soSpiritDisplay')).toContainText('▾');
+  await expect(page.locator('#soStockHint')).toContainText('可售');
+  await page.locator('#salesOrderCancel').click();
+});
+
+test('记一笔点展示行即可选品，首行可直接新建商品', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+
+  await page.locator('#fabRecord').click();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+
+  await page.locator('#recSpiritDisplay').click();
+  await expect(page.locator('#pickerMask')).toBeVisible();
+  await expect(page.locator('#pickerList .picker-row').first()).toContainText('新建商品');
+  await page.locator('#pickerSearch').fill(String(state.products[3].nameZh).slice(0, 2));
+  const row = page.locator('#pickerList .picker-row').first();
+  const pickId = await row.getAttribute('data-pick');
+  await row.click();
+  await expect(page.locator('#recSpirit')).toHaveValue(pickId!);
+  await expect(page.locator('#recSpiritDisplay .pick-text')).not.toHaveText('');
+
+  // 展示行 → 首行「＋ 新建商品…」直接进入新建表单
+  await page.locator('#recSpiritDisplay').click();
+  await page.locator('#pickerList .picker-row').first().click();
+  await expect(page.locator('#productMask')).toBeVisible();
+  await page.locator('#productClose').click();
+});

@@ -207,7 +207,12 @@ const ui = {
 };
 
 /** 酒品选择器回调；null 表示选择器未打开 */
-let pickerState: { onPick: (id: string) => void; extraTop?: { id: string; label: string } } | null = null;
+let pickerState: {
+  onPick: (id: string) => void;
+  extraTop?: { id: string; label: string };
+  /** 非酒品列表（如客户）时使用；不传则列出全部酒品 */
+  items?: Array<{ id: string; label: string; sub?: string }>;
+} | null = null;
 
 let cachedSeries: Record<string, number[]> | null = null;
 function series(): Record<string, number[]> {
@@ -1039,6 +1044,7 @@ function recordQuantity(product: Product): number {
 function syncRecord(forcePrice: boolean): void {
   const model = vm();
   const product = recordProduct(model);
+  syncRecordDisplay(model);
   if (!product) return;
   const stock = stockOf(model, product.id);
   const wh = select('#recWh').value as SellableWarehouse;
@@ -2190,6 +2196,7 @@ function bind(): void {
   });
   el<HTMLFormElement>('#salesOrderForm').addEventListener('submit', saveSalesOrder);
   select('#soSpiritInput').addEventListener('change', syncSalesOrderPrice);
+  select('#soCustomerInput').addEventListener('change', syncSalesOrderDisplays);
   select('#soWarehouseInput').addEventListener('change', syncWarehouseChips);
   // 发货仓库的三个 chip 与下拉双向同步
   el('#soWarehouseChips').addEventListener('click', event => {
@@ -2202,6 +2209,10 @@ function bind(): void {
   // 搜索选品：不依赖原生下拉
   el('#soSpiritPickBtn').addEventListener('click', openSalesProductPicker);
   el('#recSpiritPickBtn').addEventListener('click', openRecordProductPicker);
+  // 展示行整块可点：1500+ 项的原生下拉在手机上等于不可用
+  el('#soSpiritDisplay').addEventListener('click', openSalesProductPicker);
+  el('#soCustomerDisplay').addEventListener('click', openCustomerPicker);
+  el('#recSpiritDisplay').addEventListener('click', openRecordProductPicker);
   el('#pickerClose').addEventListener('click', closePicker);
   input('#pickerSearch').addEventListener('input', () => renderPickerList());
   el('#pickerList').addEventListener('click', event => {
@@ -3924,6 +3935,7 @@ function fillSalesOrderForm(): void {
   input('#soBottleInput').value = '1';
   input('#soNoteInput').value = '';
   syncWarehouseChips();
+  syncSalesOrderDisplays();
   syncSalesOrderPrice();
 }
 
@@ -3937,6 +3949,7 @@ function syncWarehouseChips(): void {
 
 function syncSalesOrderPrice(): void {
   const model = vm();
+  syncSalesOrderDisplays();
   const product = productById(model, select('#soSpiritInput').value);
   if (!product) return;
   const stock = stockOf(model, product.id);
@@ -4540,6 +4553,18 @@ function renderPickerList(): void {
   if (pickerState.extraTop && (!query || pickerState.extraTop.label.toLowerCase().includes(query))) {
     rows.push(`<div class="picker-row" data-pick="${pickerState.extraTop.id}" style="color:var(--gold)"><span>${esc(pickerState.extraTop.label)}</span></div>`);
   }
+  // 客户等自定义列表
+  if (pickerState.items) {
+    const items = pickerState.items.filter(item => !query || `${item.label} ${item.sub ?? ''}`.toLowerCase().includes(query));
+    for (const item of items.slice(0, PICKER_LIMIT)) {
+      rows.push(`<div class="picker-row" data-pick="${item.id}"><span>${esc(item.label)}</span><span class="sub">${esc(item.sub ?? '')}</span></div>`);
+    }
+    if (items.length === 0) {
+      rows.push(`<div class="picker-empty">${model.lang === 'zh' ? '没有匹配的客户' : 'No matching customer'}</div>`);
+    }
+    el('#pickerList').innerHTML = rows.join('');
+    return;
+  }
   const matched = model.products.filter(product => pickerMatch(product, query));
   for (const product of matched.slice(0, PICKER_LIMIT)) {
     const stock = stockOf(model, product.id);
@@ -4558,10 +4583,18 @@ function renderPickerList(): void {
   el('#pickerList').innerHTML = rows.join('');
 }
 
-function openPicker(options: { title: string; onPick: (id: string) => void; extraTop?: { id: string; label: string } }): void {
+function openPicker(options: {
+  title: string;
+  onPick: (id: string) => void;
+  extraTop?: { id: string; label: string };
+  items?: Array<{ id: string; label: string; sub?: string }>;
+}): void {
   pickerState = options;
   el('#pickerTitle').textContent = options.title;
   input('#pickerSearch').value = '';
+  input('#pickerSearch').placeholder = options.items
+    ? (vm().lang === 'zh' ? '搜索客户姓名 / 电话' : 'Search customer')
+    : (vm().lang === 'zh' ? '搜索酒品 / 品牌 / 规格' : 'Search product');
   renderPickerList();
   el('#pickerMask').hidden = false;
 }
@@ -4569,6 +4602,30 @@ function openPicker(options: { title: string; onPick: (id: string) => void; extr
 function closePicker(): void {
   pickerState = null;
   el('#pickerMask').hidden = true;
+}
+
+/** 展示行文案：替代原生下拉的可视部分 */
+function setPickText(selector: string, text: string): void {
+  const node = document.querySelector<HTMLElement>(`${selector} .pick-text`);
+  if (node) node.textContent = text;
+}
+
+function productPickLabel(product: Product, model: ViewModel): string {
+  return model.lang === 'zh' ? product.nameZh : product.nameEn;
+}
+
+function syncSalesOrderDisplays(): void {
+  const model = vm();
+  const customer = model.customers.find(item => item.id === select('#soCustomerInput').value);
+  setPickText('#soCustomerDisplay', customer ? customer.nameZh : t(model, 'pickCustomer'));
+  const product = productById(model, select('#soSpiritInput').value);
+  setPickText('#soSpiritDisplay', product ? productPickLabel(product, model) : t(model, 'pickSpirit'));
+}
+
+function syncRecordDisplay(model: ViewModel): void {
+  const id = select('#recSpirit').value;
+  const product = id === NEW_PRODUCT_VALUE ? undefined : productById(model, id);
+  setPickText('#recSpiritDisplay', product ? productPickLabel(product, model) : t(model, 'pickSpirit'));
 }
 
 function openRecordProductPicker(): void {
@@ -4596,6 +4653,23 @@ function openSalesProductPicker(): void {
     title: model.lang === 'zh' ? '选择酒品' : 'Pick a product',
     onPick: id => {
       const target = select('#soSpiritInput');
+      target.value = id;
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+}
+
+function openCustomerPicker(): void {
+  const model = vm();
+  openPicker({
+    title: model.lang === 'zh' ? '选择客户' : 'Pick a customer',
+    items: activeCustomers(model).map(customer => ({
+      id: customer.id,
+      label: customer.nameZh,
+      sub: customer.phone ?? ''
+    })),
+    onPick: id => {
+      const target = select('#soCustomerInput');
       target.value = id;
       target.dispatchEvent(new Event('change', { bubbles: true }));
     }
