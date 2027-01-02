@@ -757,6 +757,23 @@
     </div>
   </div>
 
+  <!-- 通用二次确认：盘点清零等不可逆操作必须先确认 -->
+  <div class="modal-mask" id="confirmMask" hidden>
+    <div class="modal" style="width:400px;max-width:92vw">
+      <div class="modal-head">
+        <div style="font-weight:600" id="confirmTitle">确认操作</div>
+        <button class="btn-ghost sm" id="confirmClose" type="button" data-i18n="close">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="confirmBody" style="font-size:12.5px;line-height:1.7;color:var(--muted)"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-ghost" id="confirmCancel" type="button" data-i18n="cancel">取消</button>
+        <button class="btn-danger" id="confirmOk" type="button" data-i18n="confirmOk">确认</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 数据备份与恢复弹窗 -->
   <div class="modal-mask" id="backupMask" hidden>
     <div class="modal" style="width:600px;max-height:80vh;overflow-y:auto">

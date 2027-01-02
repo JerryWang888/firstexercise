@@ -1106,6 +1106,12 @@ test('记一笔拒绝小数件数和瓶数，不静默取整', async ({ page }) 
   await expect(page.locator('#recordSheet')).toHaveClass(/on/);
   expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
 
+  // 负数同样必须被拒绝，不能按绝对值或截断记入
+  await page.locator('#recBottle').fill('-1');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('整数');
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+
   await page.locator('#recBottle').fill('1');
   await page.locator('#recSubmit').click();
   await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
@@ -1343,4 +1349,97 @@ test('搜索选品弹窗与仓库 chip 都能完成选择', async ({ page }) => 
   const recordPick = await recordRow.getAttribute('data-pick');
   await recordRow.click();
   await expect(page.locator('#recSpirit')).toHaveValue(recordPick!);
+});
+
+test('盘点留空不再清零，显式填 0 需二次确认', async ({ page }) => {
+  await open(page);
+  const before = await snapshot(page);
+  const storeOf = (state: any, spiritId: string): number =>
+    state.entries
+      .filter((entry: any) => entry.spiritId === spiritId && entry.warehouse === 'store')
+      .reduce((sum: number, entry: any) => sum + entry.bottlesDelta, 0);
+  const product = before.products.find((item: any) => storeOf(before, item.id) >= 3);
+  expect(product).toBeTruthy();
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="check"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recWh').selectOption('store');
+
+  // 两个数量都留空：只提示补填，库存与流水都不变
+  await page.locator('#recCase').fill('');
+  await page.locator('#recBottle').fill('');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#toast')).toContainText('留空不会清零');
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+  expect(storeOf(await snapshot(page), product.id)).toBe(storeOf(before, product.id));
+
+  // 明确填 0：先说明清零影响，取消则不写入任何流水
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('0');
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#confirmMask')).toBeVisible();
+  await expect(page.locator('#confirmBody')).toContainText('清零');
+  await page.locator('#confirmCancel').click();
+  await expect(page.locator('#confirmMask')).toBeHidden();
+  await expect(page.locator('#recordSheet')).toHaveClass(/on/);
+  expect((await snapshot(page)).entries).toHaveLength(before.entries.length);
+
+  // 确认后写入盘点流水，本仓余额归零
+  await page.locator('#recSubmit').click();
+  await expect(page.locator('#confirmMask')).toBeVisible();
+  await page.locator('#confirmOk').click();
+  await expect(page.locator('#recordSheet')).not.toHaveClass(/on/);
+  const after = await snapshot(page);
+  expect(after.entries).toHaveLength(before.entries.length + 1);
+  expect(storeOf(after, product.id)).toBe(0);
+});
+
+test('单仓记账分别显示本仓与合计，入库预览只看本仓', async ({ page }) => {
+  await open(page);
+  const state = await snapshot(page);
+  const sumOf = (spiritId: string, warehouses: string[]): number =>
+    state.entries
+      .filter((entry: any) => entry.spiritId === spiritId && warehouses.includes(entry.warehouse))
+      .reduce((acc: number, entry: any) => acc + entry.bottlesDelta, 0);
+  // 与评测报告一致：门店 0 瓶，但其他仓位有货
+  const product = state.products.find(
+    (item: any) => sumOf(item.id, ['store']) === 0
+      && sumOf(item.id, ['warehouse', 'consignment', 'transit']) > 0
+  );
+  expect(product).toBeTruthy();
+
+  await page.locator('#fabRecord').click();
+  await page.locator('#recType [data-rt="in"]').click();
+  await page.locator('#recSpirit').selectOption(product.id);
+  await page.locator('#recWh').selectOption('store');
+
+  // 本仓 0 瓶 + 合计 > 0 瓶必须分别显示，不能只给合计
+  await expect(page.locator('#recordStockHint')).toContainText('门店 0 瓶');
+  await expect(page.locator('#recordStockHint')).toContainText('合计');
+  expect((await page.locator('#recordStockHint').textContent()) ?? '').not.toBe('0 瓶');
+
+  // 入库 1 瓶：预览必须从本仓 0 → 1，而不是从合计数开始
+  await page.locator('#recCase').fill('0');
+  await page.locator('#recBottle').fill('1');
+  await expect(page.locator('#recSum')).toContainText('0 瓶 → 1 瓶');
+
+  // 切换仓位后提示与预览同步刷新
+  await page.locator('#recWh').selectOption('warehouse');
+  const warehouseNow = sumOf(product.id, ['warehouse']);
+  await expect(page.locator('#recordStockHint')).toContainText(`仓库 ${warehouseNow} 瓶`);
+  await expect(page.locator('#recordStockHint')).toContainText('合计');
+});
+
+test('缺货建议的调拨量不超过来源仓可用量', async ({ page }) => {
+  await open(page);
+  await page.locator('.tab[data-view="alert"]').click();
+  // 缺货预警的建议文案里带「需补」；仓库没有可调库存时不得再建议调拨
+  const row = page.locator('.alert-row', { hasText: '需补' }).first();
+  await expect(row).toBeVisible();
+  const reason = (await row.locator('.alert-row-body').textContent()) ?? '';
+  expect(reason).toMatch(/仓库现有 \d+ 瓶/);
+  expect(reason).not.toMatch(/建议调拨 \d+ 瓶/);
+  expect(reason).toContain('采购补货单');
 });

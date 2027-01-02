@@ -248,6 +248,23 @@ export function evaluateInventoryAlerts(ctx: AlertContext): InventoryAlert[] {
 
 export const ALERT_LEVEL_ORDER: Record<AlertLevel, number> = { P0: 0, P1: 1, P2: 2 };
 
+/** 缺货建议：调拨量不得超过来源仓可用量，未满足的部分单列为采购缺口 */
+export interface TransferAdvice {
+  /** 本期需要补足的瓶数 */
+  needBottles: number;
+  /** 可从来源仓调拨的瓶数（≤ 来源仓可用量） */
+  transferBottles: number;
+  /** 来源仓不够、需要采购补货的瓶数 */
+  gapBottles: number;
+}
+
+export function transferAdvice(needBottles: number, sourceBottles: number): TransferAdvice {
+  const need = Math.max(0, Math.ceil(needBottles));
+  const source = Math.max(0, Math.floor(sourceBottles));
+  const transferBottles = Math.min(need, source);
+  return { needBottles: need, transferBottles, gapBottles: need - transferBottles };
+}
+
 export function sortAlerts(alerts: readonly InventoryAlert[]): InventoryAlert[] {
   return [...alerts].sort(
     (a, b) =>

@@ -1,5 +1,5 @@
 import type { InventoryAlert } from '../domain/alerts';
-import { DEFAULT_ALERT_RULES, type ResolvedAlertRule } from '../domain/alerts';
+import { DEFAULT_ALERT_RULES, transferAdvice, type ResolvedAlertRule } from '../domain/alerts';
 import { getStock } from '../domain/inventory-projector';
 import { pendingBottlesBySpirit, pendingBottlesOf } from '../domain/sales-orders';
 import { splitCaseBottles } from '../domain/quantity';
@@ -160,10 +160,27 @@ export function alertReason(vm: ViewModel, alert: InventoryAlert): string {
   const warehouseStock = stock.byWarehouse.warehouse;
 
   if (alert.kind === 'out') {
+    // 调拨建议不能超过来源仓可用量：不够的部分必须单列为采购缺口
+    const need = Math.max(1, Math.ceil(Math.max(alert.thresholdBottles, dailyAvg * 7)));
+    const advice = transferAdvice(need, warehouseStock);
     if (vm.lang === 'zh') {
-      return `${name} 门店仅剩 ${storeStock} 瓶，近14天日均销售 ${dailyAvg} 瓶；仓库现有 ${warehouseStock} 瓶，建议调拨 ${Math.max(alert.thresholdBottles, dailyAvg * 7)} 瓶。`;
+      const head = `${name} 门店仅剩 ${storeStock} 瓶，近14天日均销售 ${dailyAvg} 瓶，需补 ${advice.needBottles} 瓶；仓库现有 ${warehouseStock} 瓶`;
+      if (advice.transferBottles === 0) {
+        return `${head}，没有可调拨的库存，${advice.gapBottles} 瓶缺口建议开采购补货单。`;
+      }
+      if (advice.gapBottles > 0) {
+        return `${head}，可调拨 ${advice.transferBottles} 瓶，剩余 ${advice.gapBottles} 瓶缺口建议开采购补货单。`;
+      }
+      return `${head}，建议调拨 ${advice.transferBottles} 瓶。`;
     }
-    return `${name}: ${storeStock} in store, avg ${dailyAvg}/day sold; ${warehouseStock} in warehouse. Transfer ${Math.max(alert.thresholdBottles, Math.round(dailyAvg * 7))} bottles.`;
+    const enHead = `${name}: ${storeStock} in store, avg ${dailyAvg}/day sold, needs ${advice.needBottles}; ${warehouseStock} in warehouse`;
+    if (advice.transferBottles === 0) {
+      return `${enHead}. Nothing to transfer — raise a purchase order for ${advice.gapBottles} bottles.`;
+    }
+    if (advice.gapBottles > 0) {
+      return `${enHead}. Transfer ${advice.transferBottles} bottles, purchase ${advice.gapBottles} more.`;
+    }
+    return `${enHead}. Transfer ${advice.transferBottles} bottles.`;
   }
   if (alert.kind === 'low') {
     if (vm.lang === 'zh') {

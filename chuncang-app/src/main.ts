@@ -1041,10 +1041,13 @@ function syncRecord(forcePrice: boolean): void {
   const product = recordProduct(model);
   if (!product) return;
   const stock = stockOf(model, product.id);
+  const wh = select('#recWh').value as SellableWarehouse;
+  const whNow = stock.byWarehouse[wh] ?? 0;
 
+  // 单仓记账必须分别显示本仓与合计，避免把合计数当成当前仓位数
   el('#recordStockHint').textContent = ui.recordType === 'transit-in' || ui.recordType === 'transit-arrive'
-    ? `${t(model, 'whTransit')} ${qtyText(model, stock.inTransit, product)} · ${qtyText(model, stock.totalBottles, product)}`
-    : qtyText(model, stock.totalBottles, product);
+    ? `${t(model, 'whTransit')} ${qtyText(model, stock.inTransit, product)} · ${t(model, 'whTotal')} ${qtyText(model, stock.totalBottles, product)}`
+    : `${warehouseNameOf(model, wh)} ${qtyText(model, whNow, product)} · ${t(model, 'whTotal')} ${qtyText(model, stock.totalBottles, product)}`;
   document.querySelectorAll<HTMLElement>('#recType button').forEach(button => {
     button.classList.toggle('on', button.dataset.rt === ui.recordType);
   });
@@ -1095,17 +1098,24 @@ function syncRecord(forcePrice: boolean): void {
     const to = select('#recTo').value as SellableWarehouse;
     const targetNow = stock.byWarehouse[to];
     sum.innerHTML = `<span>${t(model, 'whTransit')} ${qtyText(model, stock.inTransit, product)} → ${qtyText(model, Math.max(0, stock.inTransit - quantity), product)} · ${warehouseNameOf(model, to)} ${qtyText(model, targetNow, product)} → ${qtyText(model, targetNow + quantity, product)}</span>`;
-  } else if (ui.recordType === 'in') {
-    sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)} → ${qtyText(model, stock.totalBottles + quantity, product)}</b>`;
-  } else if (ui.recordType === 'out') {
+  } else if (ui.recordType === 'in' || ui.recordType === 'return') {
+    sum.innerHTML = `<span>${warehouseNameOf(model, wh)}</span><b>${qtyText(model, whNow, product)} → ${qtyText(model, whNow + quantity, product)}</b>`;
+  } else if (ui.recordType === 'out' || ui.recordType === 'damage' || ui.recordType === 'supplier-return' || ui.recordType === 'internal') {
     const profit = (priceFen - stock.averageCostFen) * quantity;
-    const amount = priceFen * quantity;
-    sum.innerHTML = `<span>${t(model, 'dealUnitPrice')} ${money(priceFen)} × ${quantity} = ${money(amount)} · ${t(model, 'profit')}</span><b class="${profit >= 0 ? 'up' : 'down'}">${signedMoney(profit)}</b>`;
+    const after = Math.max(0, whNow - quantity);
+    const moveText = `${warehouseNameOf(model, wh)} ${qtyText(model, whNow, product)} → ${qtyText(model, after, product)}`;
+    if (ui.recordType === 'out') {
+      sum.innerHTML = `<span>${t(model, 'dealUnitPrice')} ${money(priceFen)} × ${quantity} · ${moveText}</span><b class="${profit >= 0 ? 'up' : 'down'}">${signedMoney(profit)}</b>`;
+    } else {
+      sum.innerHTML = `<span>${moveText}</span><b>−${qtyText(model, quantity, product)}</b>`;
+    }
   } else if (ui.recordType === 'move') {
-    sum.innerHTML = `<span>${t(model, 'stockAfter')}</span><b>${qtyText(model, stock.totalBottles, product)}</b>`;
+    const to = select('#recTo').value as SellableWarehouse;
+    const toNow = stock.byWarehouse[to] ?? 0;
+    sum.innerHTML = `<span>${warehouseNameOf(model, wh)} ${qtyText(model, whNow, product)} → ${qtyText(model, Math.max(0, whNow - quantity), product)} · ${warehouseNameOf(model, to)} ${qtyText(model, toNow, product)} → ${qtyText(model, toNow + quantity, product)}</span>`;
   } else {
-    const delta = quantity - stock.byWarehouse[select('#recWh').value as SellableWarehouse];
-    sum.innerHTML = `<span>${t(model, 'diff')}</span><b>${delta >= 0 ? '+' : '−'}${qtyText(model, Math.abs(delta), product)}</b>`;
+    const delta = quantity - whNow;
+    sum.innerHTML = `<span>${warehouseNameOf(model, wh)} ${qtyText(model, whNow, product)} → ${qtyText(model, quantity, product)} · ${t(model, 'diff')}</span><b>${delta >= 0 ? '+' : '−'}${qtyText(model, Math.abs(delta), product)}</b>`;
   }
 }
 
@@ -1240,8 +1250,30 @@ function draftQuantity(draft: RecordDraft, product: Product): number {
   return draft.cases * product.bottlesPerCase + draft.bottles;
 }
 
-function submitRecord(): void {
+/* ---------- 通用二次确认 ---------- */
+let confirmAction: (() => void) | null = null;
+
+function askConfirm(options: { title: string; body: string; confirmLabel?: string; onConfirm: () => void }): void {
+  confirmAction = options.onConfirm;
+  el('#confirmTitle').textContent = options.title;
+  el('#confirmBody').textContent = options.body;
+  el('#confirmOk').textContent = options.confirmLabel ?? t(vm(), 'confirmOk');
+  el('#confirmMask').hidden = false;
+}
+
+function closeConfirm(): void {
+  confirmAction = null;
+  el('#confirmMask').hidden = true;
+}
+
+function submitRecord(confirmedZero = false): void {
   const model = vm();
+  // 盘点留空不再等同于清零：必须显式填写件数或瓶数
+  if (ui.recordType === 'check' && input('#recCase').value.trim() === '' && input('#recBottle').value.trim() === '') {
+    showToast(t(model, 'checkEmptyQty'));
+    input('#recCase').focus();
+    return;
+  }
   const cases = strictIntOf(input('#recCase'));
   const bottles = strictIntOf(input('#recBottle'));
   if (cases === null || bottles === null) {
@@ -1276,6 +1308,22 @@ function submitRecord(): void {
   if (['in', 'out', 'return', 'supplier-return', 'damage', 'internal', 'transit-in'].includes(draft.type) && yuanToFen(draft.price) === null) {
     showToast(t(model, 'errorInvalidPrice'));
     return;
+  }
+
+  // 明确填 0 会清空该仓位：先说明影响，再由操作员确认
+  if (draft.type === 'check' && !confirmedZero) {
+    const whNow = stockOf(model, product.id).byWarehouse[draft.warehouse];
+    if (quantity === 0 && whNow > 0) {
+      askConfirm({
+        title: t(model, 'checkZeroTitle'),
+        body: model.lang === 'zh'
+          ? `${warehouseNameOf(model, draft.warehouse)} 现有 ${whNow} 瓶，${t(model, 'checkZeroReason')}`
+          : `${warehouseNameOf(model, draft.warehouse)} holds ${whNow} bottles. ${t(model, 'checkZeroReason')}`,
+        confirmLabel: t(model, 'confirmZero'),
+        onConfirm: () => submitRecord(true)
+      });
+      return;
+    }
   }
 
   const criticalTypes: RecType[] = ['check', 'damage', 'supplier-return'];
@@ -2227,7 +2275,17 @@ function bind(): void {
   select('#recSpirit').addEventListener('change', () => {
     if (select('#recSpirit').value === NEW_PRODUCT_VALUE) openProductForm();
   });
-  el('#recSubmit').addEventListener('click', submitRecord);
+  el('#recSubmit').addEventListener('click', () => submitRecord());
+  el('#confirmOk').addEventListener('click', () => {
+    const action = confirmAction;
+    closeConfirm();
+    action?.();
+  });
+  el('#confirmCancel').addEventListener('click', closeConfirm);
+  el('#confirmClose').addEventListener('click', closeConfirm);
+  el('#confirmMask').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeConfirm();
+  });
   el('#newProductBtn').addEventListener('click', openProductForm);
   el('#productClose').addEventListener('click', closeProductForm);
   el('#productCancel').addEventListener('click', closeProductForm);
@@ -2260,6 +2318,10 @@ function bind(): void {
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (el('#alertModal').classList.contains('on')) return;
+    if (!el('#confirmMask').hidden) {
+      closeConfirm();
+      return;
+    }
     if (!el('#productMask').hidden) {
       closeProductForm();
       return;
@@ -2276,6 +2338,12 @@ function bind(): void {
     if (target.tagName === 'TEXTAREA' || target.closest('[contenteditable="true"]')) return;
     // 表单内交给浏览器原生提交，避免同一次回车提交两遍
     if (target.closest('form')) return;
+    // 二次确认弹窗打开时，回车等同于点「确认」
+    if (!el('#confirmMask').hidden) {
+      event.preventDefault();
+      el<HTMLButtonElement>('#confirmOk').click();
+      return;
+    }
     const recordSheet = document.querySelector<HTMLElement>('#recordSheet.on');
     if (recordSheet && recordSheet.contains(target)) {
       event.preventDefault();

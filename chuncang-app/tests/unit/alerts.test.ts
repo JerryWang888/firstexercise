@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateInventoryAlerts, sortAlerts } from '../../src/domain/alerts';
+import { evaluateInventoryAlerts, sortAlerts, transferAdvice } from '../../src/domain/alerts';
 import { projectInventory } from '../../src/domain/inventory-projector';
 import { issueStock, receiveStock } from '../../src/domain/inventory-commands';
 import type { LedgerEntry, Product } from '../../src/domain/models';
@@ -146,5 +146,23 @@ describe('动态库存预警 ALT-U-001 ~ 008', () => {
 
     const alerts = sortAlerts(evaluate([...entries, ...sold.value], { [product.id]: 2 }));
     expect(alerts[0]?.level).toBe('P0');
+  });
+});
+
+describe('建议调拨量不得超过来源仓可用量 ALT-U-009', () => {
+  it('来源仓为 0 时全部转为采购缺口', () => {
+    expect(transferAdvice(7, 0)).toEqual({ needBottles: 7, transferBottles: 0, gapBottles: 7 });
+  });
+
+  it('来源仓不足时按可用量调拨，余额列缺口', () => {
+    expect(transferAdvice(7, 3)).toEqual({ needBottles: 7, transferBottles: 3, gapBottles: 4 });
+  });
+
+  it('来源仓充足时全额调拨，无缺口', () => {
+    expect(transferAdvice(7, 20)).toEqual({ needBottles: 7, transferBottles: 7, gapBottles: 0 });
+  });
+
+  it('异常输入不产生负数建议', () => {
+    expect(transferAdvice(-5, -3)).toEqual({ needBottles: 0, transferBottles: 0, gapBottles: 0 });
   });
 });
